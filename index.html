@@ -1,0 +1,2053 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>Аукцион Вкуса — Битва Шефов</title>
+  <meta name="theme-color" content="#F97316">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="apple-mobile-web-app-title" content="Аукцион Вкуса">
+  <link rel="manifest" href="./manifest.json">
+  <link rel="icon" type="image/svg+xml" href="./icon.svg">
+  <link rel="apple-touch-icon" href="./icon.svg">
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.9.3/dist/confetti.browser.min.js"></script>
+  <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
+  <style>
+    * { font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif; }
+    body {
+      background: linear-gradient(135deg, #FFF8F0 0%, #FFEDD5 50%, #FEF3C7 100%);
+      min-height: 100vh;
+      -webkit-tap-highlight-color: transparent;
+    }
+    @keyframes popIn {
+      0% { transform: scale(0.92); opacity: 0; }
+      70% { transform: scale(1.02); opacity: 1; }
+      100% { transform: scale(1); opacity: 1; }
+    }
+    @keyframes gavelDrop {
+      0% { transform: rotate(-30deg) scale(1.1); }
+      45% { transform: rotate(18deg) scale(1); }
+      70% { transform: rotate(-8deg); }
+      100% { transform: rotate(0deg); }
+    }
+    @keyframes pulseGlow {
+      0%, 100% { box-shadow: 0 0 0 0 rgba(249, 115, 22, 0.35); }
+      50% { box-shadow: 0 0 0 7px rgba(249, 115, 22, 0); }
+    }
+    @keyframes floatSlow {
+      0%, 100% { transform: translateY(0); }
+      50% { transform: translateY(-5px); }
+    }
+    .anim-pop { animation: popIn 0.28s cubic-bezier(0.22, 1, 0.36, 1); }
+    .anim-gavel { animation: gavelDrop 0.45s ease-out; }
+    .active-turn-ring { animation: pulseGlow 1.7s infinite; border-color: #F97316 !important; }
+    .float-emoji { animation: floatSlow 3s ease-in-out infinite; }
+    .glass-card {
+      background: rgba(255, 255, 255, 0.94);
+      backdrop-filter: blur(8px);
+      border: 1px solid rgba(255, 255, 255, 0.85);
+    }
+    .btn-tap { transition: transform 0.1s ease, background-color 0.15s ease; }
+    .btn-tap:active:not(:disabled) { transform: scale(0.96); }
+    .scrollbar-thin::-webkit-scrollbar { height: 6px; width: 6px; }
+    .scrollbar-thin::-webkit-scrollbar-thumb { background: #FDBA74; border-radius: 999px; }
+  </style>
+</head>
+<body class="text-slate-800 antialiased pb-10">
+
+  <!-- Top Bar -->
+  <header class="sticky top-0 z-30 glass-card border-b border-orange-100 shadow-sm">
+    <div class="max-w-5xl mx-auto px-4 py-2.5 flex items-center justify-between gap-2">
+      <div class="flex items-center gap-2.5 min-w-0">
+        <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-orange-500 to-amber-500 flex items-center justify-center text-white text-xl shadow-md shrink-0">🔨</div>
+        <div class="min-w-0">
+          <h1 class="text-base sm:text-lg font-extrabold tracking-tight text-slate-900 truncate">Аукцион Вкуса</h1>
+          <p class="text-[11px] text-slate-500 truncate">1–4 игрока • Android ↔ iPhone</p>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-1.5 sm:gap-2 shrink-0">
+        <span id="onlineBadge" class="hidden px-2 py-1 rounded-full bg-emerald-100 text-emerald-700 text-[11px] font-extrabold border border-emerald-200">● Онлайн</span>
+        <button id="btnChatToggle" class="hidden btn-tap relative px-2.5 py-1.5 rounded-lg bg-amber-50 hover:bg-amber-100 text-amber-800 text-xs sm:text-sm font-bold border border-amber-200">
+          💬 Чат
+          <span id="chatUnreadBadge" class="hidden absolute -top-1.5 -right-1.5 min-w-[18px] h-[18px] px-1 rounded-full bg-rose-500 text-white text-[10px] font-black flex items-center justify-center">0</span>
+        </button>
+        <button id="btnRules" class="btn-tap px-2.5 py-1.5 rounded-lg bg-orange-50 hover:bg-orange-100 text-orange-700 text-xs sm:text-sm font-semibold border border-orange-200">Правила</button>
+        <button id="btnSound" class="btn-tap w-8 h-8 sm:w-9 sm:h-9 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 flex items-center justify-center text-base border border-slate-200" title="Звук">🔊</button>
+        <button id="btnHome" class="hidden btn-tap px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs sm:text-sm font-semibold border border-slate-200">Меню</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="max-w-5xl mx-auto px-3.5 sm:px-4 py-4 sm:py-5">
+
+    <!-- ==================== SETUP SCREEN (MAIN MENU) ==================== -->
+    <section id="setupScreen" class="anim-pop space-y-4">
+
+      <!-- Quick Join by Friend Code (Always visible on Main Page) -->
+      <div class="glass-card rounded-2xl p-4 sm:p-5 border-2 border-emerald-200 shadow-md">
+        <div class="flex flex-col sm:flex-row sm:items-center gap-3">
+          <div class="flex-1 min-w-0">
+            <div class="text-xs font-extrabold uppercase tracking-wider text-emerald-600">Быстрый вход</div>
+            <h2 class="text-base sm:text-lg font-black text-slate-900">Войти в игру по коду друга</h2>
+          </div>
+          <div class="flex flex-wrap sm:flex-nowrap gap-2 w-full sm:w-auto">
+            <input id="quickNameInput" type="text" value="Шеф" maxlength="16" placeholder="Твоё имя" class="w-full sm:w-32 px-3 py-2.5 rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-emerald-400 font-semibold text-sm bg-white">
+            <input id="joinCodeInput" type="text" maxlength="4" placeholder="ABCD" class="flex-1 sm:w-28 px-3 py-2.5 rounded-xl border-2 border-emerald-300 focus:outline-none focus:ring-2 focus:ring-emerald-400 font-black text-center tracking-widest uppercase text-sm bg-white">
+            <button id="btnJoinRoom" class="btn-tap px-5 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-600 text-white font-extrabold text-sm shrink-0 shadow-sm">
+              Войти
+            </button>
+          </div>
+        </div>
+        <div id="onlineErrorBanner" class="hidden mt-3 rounded-xl p-2.5 bg-rose-50 border border-rose-200 text-rose-700 text-xs font-semibold text-center"></div>
+      </div>
+
+      <!-- Main Tabbed Panel -->
+      <div class="glass-card rounded-3xl shadow-xl border border-orange-100 overflow-hidden">
+        <!-- Clickable Mode Tabs -->
+        <div class="grid grid-cols-3 bg-orange-50/90 border-b border-orange-100 p-1.5 gap-1.5">
+          <button data-tab="online" class="mode-tab btn-tap py-2.5 px-2 rounded-2xl font-extrabold text-xs sm:text-sm transition-all flex items-center justify-center gap-1.5 bg-white text-orange-600 shadow-sm border border-orange-200">
+            <span>🌐</span><span>Онлайн</span>
+          </button>
+          <button data-tab="pvp" class="mode-tab btn-tap py-2.5 px-2 rounded-2xl font-extrabold text-xs sm:text-sm transition-all flex items-center justify-center gap-1.5 text-slate-600 hover:text-slate-900">
+            <span>👥</span><span>На одном экране</span>
+          </button>
+          <button data-tab="bot" class="mode-tab btn-tap py-2.5 px-2 rounded-2xl font-extrabold text-xs sm:text-sm transition-all flex items-center justify-center gap-1.5 text-slate-600 hover:text-slate-900">
+            <span>🤖</span><span>Против бота</span>
+          </button>
+        </div>
+
+        <div class="p-4 sm:p-6 space-y-5">
+
+          <!-- TAB CONTENT: ONLINE -->
+          <div id="tabPanel-online" class="tab-panel space-y-4">
+            <div class="flex flex-col sm:flex-row sm:items-end gap-3.5">
+              <div class="flex-1">
+                <label for="onlineHostName" class="block text-xs font-bold uppercase tracking-wider text-slate-500 mb-1.5">Твоё имя (Хост)</label>
+                <input id="onlineHostName" type="text" value="Шеф Алекс" maxlength="16" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-orange-400 font-semibold text-sm bg-white">
+              </div>
+              <div>
+                <label class="block text-xs font-bold uppercase tracking-wider text-slate-500 mb-1.5">Игроков в комнате (1–4)</label>
+                <div class="grid grid-cols-4 gap-1.5">
+                  <button data-maxp="1" class="maxp-btn btn-tap px-3.5 py-2.5 rounded-xl text-sm font-black border bg-white border-slate-200 text-slate-700">1</button>
+                  <button data-maxp="2" class="maxp-btn btn-tap px-3.5 py-2.5 rounded-xl text-sm font-black border bg-orange-500 border-orange-500 text-white shadow-sm">2</button>
+                  <button data-maxp="3" class="maxp-btn btn-tap px-3.5 py-2.5 rounded-xl text-sm font-black border bg-white border-slate-200 text-slate-700">3</button>
+                  <button data-maxp="4" class="maxp-btn btn-tap px-3.5 py-2.5 rounded-xl text-sm font-black border bg-white border-slate-200 text-slate-700">4</button>
+                </div>
+              </div>
+            </div>
+            <div id="settingsSlot-online"></div>
+            <button id="btnStartOnline" class="btn-tap w-full py-3.5 rounded-2xl bg-gradient-to-r from-orange-500 to-amber-500 hover:from-orange-600 hover:to-amber-600 text-white font-black text-base sm:text-lg shadow-lg shadow-orange-500/25">
+              Создать комнату и получить код 🌐
+            </button>
+          </div>
+
+          <!-- TAB CONTENT: HOT-SEAT PVP -->
+          <div id="tabPanel-pvp" class="tab-panel hidden space-y-4">
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+              <div>
+                <label for="pvpP1Name" class="block text-xs font-bold uppercase tracking-wider text-slate-500 mb-1.5">Игрок 1 (Оранжевый)</label>
+                <input id="pvpP1Name" type="text" value="Шеф Алекс" maxlength="16" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-orange-400 font-semibold text-sm bg-white">
+              </div>
+              <div>
+                <label for="pvpP2Name" class="block text-xs font-bold uppercase tracking-wider text-slate-500 mb-1.5">Игрок 2 (Изумрудный)</label>
+                <input id="pvpP2Name" type="text" value="Шеф Ника" maxlength="16" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-emerald-400 font-semibold text-sm bg-white">
+              </div>
+            </div>
+            <div id="settingsSlot-pvp"></div>
+            <button id="btnStartPvp" class="btn-tap w-full py-3.5 rounded-2xl bg-gradient-to-r from-orange-500 to-amber-500 hover:from-orange-600 hover:to-amber-600 text-white font-black text-base sm:text-lg shadow-lg shadow-orange-500/25">
+              Начать игру на одном экране 🔨
+            </button>
+          </div>
+
+          <!-- TAB CONTENT: BOT -->
+          <div id="tabPanel-bot" class="tab-panel hidden space-y-4">
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+              <div>
+                <label for="botP1Name" class="block text-xs font-bold uppercase tracking-wider text-slate-500 mb-1.5">Твоё имя</label>
+                <input id="botP1Name" type="text" value="Шеф Алекс" maxlength="16" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-orange-400 font-semibold text-sm bg-white">
+              </div>
+              <div>
+                <label for="botStyle" class="block text-xs font-bold uppercase tracking-wider text-slate-500 mb-1.5">Характер бота</label>
+                <select id="botStyle" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-emerald-400 font-semibold text-sm bg-white">
+                  <option value="balanced">⚖️ Баланс (ищет комбо и тему)</option>
+                  <option value="greedy">🤑 Скупой гурман (бережёт бюджет)</option>
+                  <option value="aggressive">🔥 Агрессивный шеф (давит ставками)</option>
+                </select>
+              </div>
+            </div>
+            <div id="settingsSlot-bot"></div>
+            <button id="btnStartBot" class="btn-tap w-full py-3.5 rounded-2xl bg-gradient-to-r from-orange-500 to-amber-500 hover:from-orange-600 hover:to-amber-600 text-white font-black text-base sm:text-lg shadow-lg shadow-orange-500/25">
+              Начать игру против бота 🤖
+            </button>
+          </div>
+
+        </div>
+      </div>
+    </section>
+
+    <!-- Reusable Shared Settings Template (Moved into active tab via JS) -->
+    <div id="sharedSettings" class="hidden space-y-4">
+      <!-- Auction Format -->
+      <div>
+        <label class="block text-xs font-bold uppercase tracking-wider text-slate-500 mb-2">Формат ставок</label>
+        <div class="grid grid-cols-2 gap-2.5">
+          <button data-format="open" class="format-btn btn-tap p-3 rounded-2xl border-2 text-left transition-all border-orange-500 bg-orange-50">
+            <div class="font-bold text-sm text-slate-900">📢 Открытый</div>
+            <div class="text-[11px] text-slate-500">Повышение по очереди</div>
+          </button>
+          <button data-format="blind" class="format-btn btn-tap p-3 rounded-2xl border-2 text-left transition-all border-slate-200 bg-white hover:border-orange-200">
+            <div class="font-bold text-sm text-slate-900">🙈 Вслепую</div>
+            <div class="text-[11px] text-slate-500">Тайные ставки сразу</div>
+          </button>
+        </div>
+      </div>
+
+      <!-- Theme Selection (includes Pizza!) -->
+      <div>
+        <label class="block text-xs font-bold uppercase tracking-wider text-slate-500 mb-2">Тема сбора пищи (+15 очков за совпадение)</label>
+        <div id="themeGrid" class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-6 gap-2"></div>
+      </div>
+
+      <!-- Budget & Rounds -->
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5 bg-orange-50/70 rounded-2xl p-3.5 border border-orange-100">
+        <div>
+          <div class="flex items-center justify-between mb-1.5">
+            <label class="text-xs font-bold uppercase tracking-wider text-slate-600">Стартовый бюджет</label>
+            <span id="budgetDisplay" class="text-sm font-black text-orange-600">1 000</span>
+          </div>
+          <div class="grid grid-cols-3 gap-2">
+            <button data-budget="600" class="budget-btn btn-tap py-1.5 rounded-lg text-xs font-bold border bg-white border-slate-200 text-slate-700">600</button>
+            <button data-budget="1000" class="budget-btn btn-tap py-1.5 rounded-lg text-xs font-bold border bg-orange-500 border-orange-500 text-white shadow-sm">1 000</button>
+            <button data-budget="1500" class="budget-btn btn-tap py-1.5 rounded-lg text-xs font-bold border bg-white border-slate-200 text-slate-700">1 500</button>
+          </div>
+        </div>
+        <div>
+          <div class="flex items-center justify-between mb-1.5">
+            <label class="text-xs font-bold uppercase tracking-wider text-slate-600">Количество лотов</label>
+            <span id="roundsDisplay" class="text-sm font-black text-orange-600">12 лотов</span>
+          </div>
+          <div class="grid grid-cols-3 gap-2">
+            <button data-rounds="8" class="rounds-btn btn-tap py-1.5 rounded-lg text-xs font-bold border bg-white border-slate-200 text-slate-700">8</button>
+            <button data-rounds="12" class="rounds-btn btn-tap py-1.5 rounded-lg text-xs font-bold border bg-orange-500 border-orange-500 text-white shadow-sm">12</button>
+            <button data-rounds="16" class="rounds-btn btn-tap py-1.5 rounded-lg text-xs font-bold border bg-white border-slate-200 text-slate-700">16</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ==================== ONLINE LOBBY ==================== -->
+    <section id="lobbyScreen" class="hidden anim-pop">
+      <div class="glass-card rounded-3xl shadow-xl border border-orange-100 p-6 sm:p-7 text-center space-y-5 max-w-lg mx-auto">
+        <div class="text-5xl float-emoji">📡</div>
+        <div>
+          <div id="lobbyRoleLabel" class="text-xs font-bold uppercase tracking-wider text-orange-600 mb-1">Комната создана</div>
+          <h2 class="text-2xl font-black text-slate-900">Игроки: <span id="lobbyCountText">1 / 2</span></h2>
+          <p id="lobbyHint" class="text-xs sm:text-sm text-slate-500 mt-1">Отправь этот код друзьям с Android или iPhone:</p>
+        </div>
+
+        <div class="bg-slate-900 rounded-2xl py-4 px-4 shadow-inner">
+          <div class="text-[11px] uppercase tracking-widest text-slate-400 font-bold mb-1">Код комнаты</div>
+          <div id="lobbyRoomCode" class="text-4xl sm:text-5xl font-black tracking-[0.25em] text-amber-400 select-all">----</div>
+        </div>
+
+        <div id="lobbyPlayersList" class="flex flex-wrap justify-center gap-2"></div>
+
+        <div id="lobbyShareRow" class="flex flex-col sm:flex-row gap-2 justify-center">
+          <button id="btnCopyCode" class="btn-tap px-5 py-2.5 rounded-xl bg-orange-500 hover:bg-orange-600 text-white font-extrabold text-sm">Скопировать код</button>
+          <button id="btnShareLink" class="btn-tap px-5 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-600 text-white font-extrabold text-sm">Отправить ссылку</button>
+        </div>
+
+        <button id="btnHostForceStart" class="hidden btn-tap w-full py-3 rounded-2xl bg-slate-900 hover:bg-slate-800 text-amber-300 font-black text-sm">
+          Начать сейчас ▶
+        </button>
+
+        <div class="flex items-center justify-center gap-2 text-xs font-semibold text-slate-500 animate-pulse">
+          <span class="w-2.5 h-2.5 rounded-full bg-orange-500"></span>
+          <span id="lobbyStatusText">Подключаемся...</span>
+        </div>
+
+        <button id="btnCancelLobby" class="btn-tap px-6 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-sm">Отмена</button>
+      </div>
+    </section>
+
+    <!-- ==================== GAME SCREEN ==================== -->
+    <section id="gameScreen" class="hidden space-y-4">
+
+      <!-- 1) LARGE CENTERED THEME HEADER ABOVE AUCTION -->
+      <div class="text-center py-2 px-4 rounded-2xl bg-gradient-to-r from-amber-500 via-orange-500 to-amber-500 text-white shadow-md">
+        <div class="text-[10px] sm:text-[11px] font-bold uppercase tracking-widest text-orange-100">Тема сбора пищи</div>
+        <div id="bigThemeBanner" class="text-2xl sm:text-3xl font-black tracking-tight leading-tight">🍔 Идеальный бургер</div>
+      </div>
+
+      <!-- Unified Auction Stage (Top Lot Bar + Product + Bidding close together) -->
+      <div class="glass-card rounded-3xl shadow-xl border border-orange-100 overflow-hidden">
+
+        <!-- Merged Top Row: Lot Counter + Format + Used Lots (NO Theme here) -->
+        <div class="px-4 sm:px-5 py-2.5 bg-orange-50/90 border-b border-orange-100 flex flex-wrap items-center justify-between gap-2">
+          <div class="flex items-center gap-2 flex-wrap">
+            <span id="roundCounter" class="px-3 py-1 rounded-full bg-slate-900 text-white text-xs font-extrabold">Лот 1 / 12</span>
+            <span id="formatBadge" class="px-2.5 py-1 rounded-full bg-white text-slate-700 text-xs font-semibold border border-orange-100">📢 Открытый</span>
+          </div>
+          <button id="btnLogToggle" class="btn-tap px-3 py-1 rounded-full bg-white hover:bg-orange-100 text-orange-700 text-xs font-bold border border-orange-200">
+            Выбывшие (<span id="usedCount">0</span>)
+          </button>
+        </div>
+
+        <!-- Product Showcase + Close Bidding Interface -->
+        <div class="p-4 sm:p-5 space-y-4">
+          <!-- Compact Product Row (NO description, NO quality/value) -->
+          <div class="flex items-center gap-4">
+            <div id="lotEmojiBox" class="w-20 h-20 sm:w-24 sm:h-24 rounded-2xl bg-gradient-to-br from-amber-50 to-orange-100 border-2 border-orange-200 flex items-center justify-center text-4xl sm:text-5xl shadow-inner shrink-0 float-emoji">🧀</div>
+            <div class="flex-1 min-w-0">
+              <div class="flex items-center gap-1.5 flex-wrap mb-1">
+                <span id="lotCategory" class="px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wide bg-slate-100 text-slate-600">Сыр</span>
+                <span id="lotThemeHit" class="hidden px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-800 border border-amber-300">⭐ В тему (+15)</span>
+                <span id="lotMysteryBadge" class="hidden px-2 py-0.5 rounded-full text-[10px] font-bold bg-purple-100 text-purple-700 border border-purple-300">🎁 Сюрприз</span>
+              </div>
+              <h3 id="lotName" class="text-2xl sm:text-3xl font-black text-slate-900 tracking-tight truncate">Чеддер</h3>
+            </div>
+          </div>
+
+          <!-- OPEN MODE AREA (Right below the ingredient!) -->
+          <div id="openModeArea" class="space-y-3">
+            <div class="flex items-center justify-between gap-3 bg-slate-900 text-white rounded-2xl px-4 py-3">
+              <div>
+                <div class="text-[10px] uppercase tracking-wider text-slate-400 font-bold">Текущая ставка</div>
+                <div id="currentBidVal" class="text-2xl sm:text-3xl font-black text-amber-400 leading-none">0</div>
+              </div>
+              <div class="text-right min-w-0">
+                <div class="text-[10px] uppercase tracking-wider text-slate-400 font-bold">Лидер</div>
+                <div id="currentLeaderText" class="text-sm sm:text-base font-extrabold text-white truncate">Нет ставок</div>
+              </div>
+            </div>
+
+            <div class="flex items-center justify-between gap-2 flex-wrap px-0.5">
+              <div id="turnPrompt" class="text-sm font-extrabold text-slate-800">Сейчас ставит: <span class="text-orange-600">Шеф Алекс</span></div>
+              <div id="minBidHint" class="text-xs font-semibold text-slate-500">Любая от 1</div>
+            </div>
+
+            <div id="openControls" class="space-y-2.5">
+              <div class="flex gap-2">
+                <input id="customBidInput" type="number" min="1" step="1" placeholder="Любая ставка" class="flex-1 px-3.5 py-2.5 rounded-xl border-2 border-orange-300 focus:outline-none focus:ring-2 focus:ring-orange-400 font-black text-base bg-white">
+                <button id="btnCustomBid" class="btn-tap px-5 py-2.5 rounded-xl bg-orange-500 hover:bg-orange-600 text-white font-black text-sm shrink-0 shadow-sm">Поставить</button>
+                <button id="btnPass" class="btn-tap px-4 py-2.5 rounded-xl bg-white hover:bg-rose-50 text-rose-600 border-2 border-rose-200 font-extrabold text-sm shrink-0">Пас</button>
+              </div>
+              <div class="grid grid-cols-4 gap-2">
+                <button data-inc="10" class="raise-btn btn-tap py-2 rounded-xl bg-amber-100 hover:bg-amber-200 text-amber-900 font-extrabold text-xs sm:text-sm disabled:opacity-40">+10</button>
+                <button data-inc="25" class="raise-btn btn-tap py-2 rounded-xl bg-orange-100 hover:bg-orange-200 text-orange-900 font-extrabold text-xs sm:text-sm disabled:opacity-40">+25</button>
+                <button data-inc="50" class="raise-btn btn-tap py-2 rounded-xl bg-rose-100 hover:bg-rose-200 text-rose-900 font-extrabold text-xs sm:text-sm disabled:opacity-40">+50</button>
+                <button id="btnAllIn" class="btn-tap py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-amber-300 font-extrabold text-xs sm:text-sm disabled:opacity-40">Ва-банк</button>
+              </div>
+            </div>
+
+            <div id="waitingTurnBanner" class="hidden py-3 px-4 rounded-xl bg-slate-100 border border-slate-200 text-slate-600 font-bold text-sm text-center animate-pulse">
+              ⏳ Ждём ход соперника...
+            </div>
+          </div>
+
+          <!-- BLIND MODE AREA -->
+          <div id="blindModeArea" class="hidden space-y-3">
+            <div id="blindReadyBanner" class="bg-slate-900 text-white rounded-2xl p-4 text-center space-y-2.5">
+              <div id="blindTurnBadge" class="inline-block px-3 py-0.5 rounded-full bg-orange-500 text-white text-xs font-extrabold">Закрытая ставка</div>
+              <h4 id="blindPromptTitle" class="text-lg font-black">Передайте экран игроку</h4>
+              <p class="text-xs text-slate-300">Можно поставить любую сумму от 0 (пас) до баланса.</p>
+              <button id="btnBlindUnlock" class="btn-tap px-6 py-2.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-900 font-black text-sm">Показать ввод</button>
+            </div>
+
+            <div id="blindInputBox" class="hidden bg-orange-50/80 border-2 border-orange-200 rounded-2xl p-4 space-y-3">
+              <div class="flex items-center justify-between">
+                <span id="blindActivePlayerLabel" class="font-extrabold text-slate-900 text-sm sm:text-base">Тайная ставка</span>
+                <span class="text-xs font-bold text-slate-500">Баланс: <span id="blindActiveBalance" class="text-orange-600">1000</span></span>
+              </div>
+              <div class="flex items-center gap-3">
+                <input id="blindSlider" type="range" min="0" max="1000" step="1" value="1" class="flex-1 accent-orange-500">
+                <input id="blindNumber" type="number" min="0" max="1000" step="1" value="1" class="w-24 px-3 py-2 rounded-xl border border-orange-300 font-black text-center text-base bg-white">
+              </div>
+              <div class="flex gap-1.5 flex-wrap">
+                <button data-blind-set="0" class="blind-quick btn-tap px-3 py-1 rounded-lg bg-white border border-slate-200 text-xs font-bold">0 (Пас)</button>
+                <button data-blind-set="10" class="blind-quick btn-tap px-3 py-1 rounded-lg bg-white border border-slate-200 text-xs font-bold">10</button>
+                <button data-blind-set="50" class="blind-quick btn-tap px-3 py-1 rounded-lg bg-white border border-slate-200 text-xs font-bold">50</button>
+                <button data-blind-set="100" class="blind-quick btn-tap px-3 py-1 rounded-lg bg-white border border-slate-200 text-xs font-bold">100</button>
+                <button id="btnBlindHalf" class="btn-tap px-3 py-1 rounded-lg bg-white border border-slate-200 text-xs font-bold">50%</button>
+              </div>
+              <button id="btnBlindLock" class="btn-tap w-full py-3 rounded-xl bg-orange-500 hover:bg-orange-600 text-white font-black text-sm shadow-md">Подтвердить ставку 🔒</button>
+            </div>
+
+            <div id="blindWaitingBanner" class="hidden py-3.5 px-4 rounded-2xl bg-emerald-50 border border-emerald-200 text-emerald-700 font-bold text-sm text-center animate-pulse">
+              ✅ Ставка принята! Ждём остальных игроков...
+            </div>
+          </div>
+
+          <!-- LOT RESULT -->
+          <div id="lotResultBox" class="hidden space-y-3 text-center anim-pop py-2">
+            <div id="resultGavel" class="text-5xl anim-gavel">🔨</div>
+            <h4 id="resultHeadline" class="text-xl sm:text-2xl font-black text-slate-900">Продано!</h4>
+            <p id="resultSubtext" class="text-sm text-slate-600 font-semibold"></p>
+            <div id="blindRevealGrid" class="hidden grid grid-cols-2 sm:grid-cols-4 gap-2 max-w-xl mx-auto"></div>
+            <button id="btnNextLot" class="btn-tap px-8 py-3 rounded-2xl bg-slate-900 hover:bg-slate-800 text-white font-extrabold text-sm sm:text-base shadow-lg">Следующий лот →</button>
+            <p id="guestNextHint" class="hidden text-xs font-semibold text-slate-400">Ждём, когда хост откроет следующий лот...</p>
+          </div>
+        </div>
+      </div>
+
+      <!-- Players Cards WITH Plates Directly Underneath Each Player -->
+      <div id="playersGrid" class="grid grid-cols-1 sm:grid-cols-2 gap-3.5"></div>
+
+    </section>
+
+    <!-- ==================== RESULTS SCREEN ==================== -->
+    <section id="resultsScreen" class="hidden anim-pop space-y-5">
+      <div class="glass-card rounded-3xl shadow-xl border border-orange-100 overflow-hidden">
+        <div class="bg-gradient-to-r from-amber-500 via-orange-500 to-amber-500 px-6 py-6 text-center text-white">
+          <div id="resultThemeEmoji" class="text-4xl mb-1.5 float-emoji">🍽️</div>
+          <div id="winnerBanner" class="text-[11px] uppercase tracking-widest text-orange-100 font-extrabold mb-0.5">Сборка завершена</div>
+          <h2 id="winnerName" class="text-2xl sm:text-3xl font-black tracking-tight mb-1">Вот что у вас получилось!</h2>
+          <p id="winnerSummary" class="text-sm text-orange-50 font-semibold"></p>
+        </div>
+
+        <div id="finalPlayersGrid" class="p-5 sm:p-6 grid grid-cols-1 md:grid-cols-2 gap-4"></div>
+
+        <div class="px-5 sm:px-6 pb-6 flex flex-col sm:flex-row gap-3">
+          <button id="btnPlayAgain" class="btn-tap flex-1 py-3.5 rounded-2xl bg-gradient-to-r from-orange-500 to-amber-500 hover:from-orange-600 hover:to-amber-600 text-white font-black text-base shadow-lg">Сыграть ещё раз 🔄</button>
+          <button id="btnBackToSetup" class="btn-tap px-6 py-3.5 rounded-2xl bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold text-base border border-slate-200">Меню</button>
+        </div>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- Chat Drawer / Modal -->
+  <div id="chatModal" class="hidden fixed inset-0 z-50 bg-slate-900/40 backdrop-blur-xs flex items-end sm:items-center justify-center sm:p-4">
+    <div class="bg-white w-full sm:max-w-md rounded-t-3xl sm:rounded-3xl shadow-2xl flex flex-col max-h-[75vh] overflow-hidden anim-pop">
+      <div class="px-4 py-3 border-b border-slate-100 flex items-center justify-between bg-amber-50">
+        <h3 class="font-black text-sm sm:text-base text-slate-900">💬 Чат шефов</h3>
+        <button id="btnCloseChat" class="btn-tap w-8 h-8 rounded-full bg-white hover:bg-slate-100 font-bold text-slate-600 border border-amber-200">✕</button>
+      </div>
+      <div id="chatMessages" class="flex-1 p-3.5 overflow-y-auto scrollbar-thin space-y-2 min-h-[180px] text-sm">
+        <p class="text-xs text-slate-400 text-center py-6">Пока тишина — напиши что-нибудь или кинь смайлик!</p>
+      </div>
+      <div class="px-3 pt-2 pb-1 border-t border-slate-100 flex gap-1.5 overflow-x-auto scrollbar-thin">
+        <button data-emoji="😂" class="chat-emoji-btn btn-tap px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-orange-100 text-base shrink-0">😂</button>
+        <button data-emoji="🔥" class="chat-emoji-btn btn-tap px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-orange-100 text-base shrink-0">🔥</button>
+        <button data-emoji="😭" class="chat-emoji-btn btn-tap px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-orange-100 text-base shrink-0">😭</button>
+        <button data-emoji="😱" class="chat-emoji-btn btn-tap px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-orange-100 text-base shrink-0">😱</button>
+        <button data-emoji="😎" class="chat-emoji-btn btn-tap px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-orange-100 text-base shrink-0">😎</button>
+        <button data-emoji="👍" class="chat-emoji-btn btn-tap px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-orange-100 text-base shrink-0">👍</button>
+        <button data-emoji="👏" class="chat-emoji-btn btn-tap px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-orange-100 text-base shrink-0">👏</button>
+        <button data-emoji="🍕" class="chat-emoji-btn btn-tap px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-orange-100 text-base shrink-0">🍕</button>
+        <button data-emoji="🤤" class="chat-emoji-btn btn-tap px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-orange-100 text-base shrink-0">🤤</button>
+        <button data-emoji="💸" class="chat-emoji-btn btn-tap px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-orange-100 text-base shrink-0">💸</button>
+      </div>
+      <div class="p-3 flex gap-2">
+        <input id="chatInput" type="text" maxlength="120" placeholder="Написать сообщение..." class="flex-1 px-3.5 py-2 rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-orange-400 text-sm bg-white">
+        <button id="btnChatSend" class="btn-tap px-4 py-2 rounded-xl bg-orange-500 hover:bg-orange-600 text-white font-extrabold text-sm shrink-0">Отправить</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- History Modal -->
+  <div id="logModal" class="hidden fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-white rounded-3xl max-w-lg w-full max-h-[80vh] flex flex-col shadow-2xl overflow-hidden anim-pop">
+      <div class="px-5 py-4 border-b border-slate-100 flex items-center justify-between">
+        <h3 class="font-black text-base text-slate-900">Выбывшие лоты (без повторов)</h3>
+        <button id="btnCloseLog" class="btn-tap w-8 h-8 rounded-full bg-slate-100 hover:bg-slate-200 font-bold text-slate-600">✕</button>
+      </div>
+      <div id="logList" class="p-4 overflow-y-auto scrollbar-thin space-y-2 text-sm"></div>
+    </div>
+  </div>
+
+  <!-- Rules Modal -->
+  <div id="rulesModal" class="hidden fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-white rounded-3xl max-w-lg w-full max-h-[85vh] flex flex-col shadow-2xl overflow-hidden anim-pop">
+      <div class="px-5 py-4 border-b border-slate-100 flex items-center justify-between bg-orange-50">
+        <h3 class="font-black text-base text-slate-900">Как играть в «Аукцион Вкуса»</h3>
+        <button id="btnCloseRules" class="btn-tap w-8 h-8 rounded-full bg-white hover:bg-slate-100 font-bold text-slate-600 border border-orange-200">✕</button>
+      </div>
+      <div class="p-5 overflow-y-auto scrollbar-thin space-y-3 text-sm text-slate-700 leading-relaxed">
+        <p><strong>Онлайн (1–4 игрока):</strong> выберите вкладку «Онлайн», количество игроков (от 1 до 4) и создайте комнату. Друзья с Android и iPhone вводят код прямо на главной странице!</p>
+        <p><strong>Любая ставка:</strong> в открытом аукционе можно начать хоть с 1, и перебить соперника даже на +1. В закрытом можно поставить любую сумму от 0 (пас) до всего баланса.</p>
+        <p><strong>Без повторов:</strong> каждый ингредиент выпадает ровно 1 раз за партию. Оставшаяся валюта в конце превращается в очки экономии (+1 очко за каждые 25).</p>
+        <p><strong>Темы и комбо:</strong> собирайте ингредиенты выбранной темы (включая новую «Идеальная пицца»!) и комбо-сочетания. В чате можно обмениваться сообщениями и реакциями!</p>
+      </div>
+    </div>
+  </div>
+
+  <div id="toast" class="hidden fixed bottom-5 left-1/2 -translate-x-1/2 z-50 px-4 py-2.5 rounded-full bg-slate-900 text-white text-xs sm:text-sm font-bold shadow-xl"></div>
+
+  <script>
+    if ('serviceWorker' in navigator && location.protocol === 'https:') {
+      navigator.serviceWorker.register('./sw.js').catch(() => {});
+    }
+
+    // ==================== DATA ====================
+    const PLAYER_COLORS = [
+      { badge: 'bg-orange-500', text: 'text-orange-600', border: 'border-orange-200', soft: 'bg-orange-50', pill: 'bg-orange-100 text-orange-700' },
+      { badge: 'bg-emerald-500', text: 'text-emerald-600', border: 'border-emerald-200', soft: 'bg-emerald-50', pill: 'bg-emerald-100 text-emerald-700' },
+      { badge: 'bg-sky-500', text: 'text-sky-600', border: 'border-sky-200', soft: 'bg-sky-50', pill: 'bg-sky-100 text-sky-700' },
+      { badge: 'bg-violet-500', text: 'text-violet-600', border: 'border-violet-200', soft: 'bg-violet-50', pill: 'bg-violet-100 text-violet-700' }
+    ];
+
+    const THEMES = [
+      { id: 'burger', name: 'Идеальный бургер', emoji: '🍔' },
+      { id: 'pizza', name: 'Идеальная пицца', emoji: '🍕' },
+      { id: 'asian', name: 'Азиатский вок', emoji: '🍜' },
+      { id: 'breakfast', name: 'Завтрак', emoji: '🥐' },
+      { id: 'party', name: 'Праздничный стол', emoji: '🎉' },
+      { id: 'random', name: 'Случайная', emoji: '🎲' }
+    ];
+
+    const CATEGORY_LABELS = { base: 'Основа', protein: 'Белок', cheese: 'Сыр', veggie: 'Свежесть', sauce: 'Соус', wild: 'Сюрприз' };
+
+    const INGREDIENTS = [
+      // Bases
+      { id: 'bun', name: 'Булка бриошь', emoji: '🍔', cat: 'base', quality: 16, themes: ['burger'] },
+      { id: 'pizzadough', name: 'Тесто для пиццы', emoji: '🍕', cat: 'base', quality: 18, themes: ['pizza'] },
+      { id: 'lavash', name: 'Хрустящий лаваш', emoji: '🌯', cat: 'base', quality: 14, themes: ['burger', 'party'] },
+      { id: 'rice', name: 'Рис для вока', emoji: '🍚', cat: 'base', quality: 16, themes: ['asian'] },
+      { id: 'udon', name: 'Лапша удон', emoji: '🍜', cat: 'base', quality: 18, themes: ['asian'] },
+      { id: 'toast', name: 'Тостовый хлеб', emoji: '🍞', cat: 'base', quality: 13, themes: ['breakfast'] },
+      { id: 'fries', name: 'Картошка фри', emoji: '🍟', cat: 'base', quality: 17, themes: ['burger', 'party'] },
+      { id: 'croissant', name: 'Круассан', emoji: '🥐', cat: 'base', quality: 19, themes: ['breakfast', 'party'] },
+      { id: 'tortilla', name: 'Тортилья', emoji: '🫓', cat: 'base', quality: 14, themes: ['burger'] },
+
+      // Proteins
+      { id: 'patty', name: 'Мраморная котлета', emoji: '🥩', cat: 'protein', quality: 24, themes: ['burger', 'party'] },
+      { id: 'pepperoni', name: 'Пепперони', emoji: '🌶️', cat: 'protein', quality: 23, themes: ['pizza', 'party'] },
+      { id: 'chicken', name: 'Куриное филе', emoji: '🍗', cat: 'protein', quality: 19, themes: ['asian', 'burger', 'pizza'] },
+      { id: 'salmon', name: 'Лосось', emoji: '🍣', cat: 'protein', quality: 25, themes: ['asian', 'breakfast', 'party'] },
+      { id: 'shrimp', name: 'Тигровые креветки', emoji: '🍤', cat: 'protein', quality: 24, themes: ['asian', 'party', 'pizza'] },
+      { id: 'bacon', name: 'Хрустящий бекон', emoji: '🥓', cat: 'protein', quality: 21, themes: ['burger', 'breakfast', 'pizza'] },
+      { id: 'egg', name: 'Яйцо-пашот', emoji: '🍳', cat: 'protein', quality: 18, themes: ['breakfast', 'asian'] },
+      { id: 'tofu', name: 'Обжаренный тофу', emoji: '🧊', cat: 'protein', quality: 15, themes: ['asian'] },
+      { id: 'ham', name: 'Испанская ветчина', emoji: '🍖', cat: 'protein', quality: 19, themes: ['breakfast', 'party', 'pizza'] },
+
+      // Cheeses
+      { id: 'cheddar', name: 'Чеддер', emoji: '🧀', cat: 'cheese', quality: 18, themes: ['burger', 'pizza'] },
+      { id: 'mozzarella', name: 'Моцарелла', emoji: '⚪', cat: 'cheese', quality: 20, themes: ['pizza', 'party', 'burger'] },
+      { id: 'parmesan', name: 'Пармезан', emoji: '✨', cat: 'cheese', quality: 21, themes: ['pizza', 'party'] },
+      { id: 'creamcheese', name: 'Крем-чиз', emoji: '🥣', cat: 'cheese', quality: 17, themes: ['breakfast', 'asian'] },
+
+      // Veggies
+      { id: 'avocado', name: 'Спелое авокадо', emoji: '🥑', cat: 'veggie', quality: 20, themes: ['breakfast', 'asian'] },
+      { id: 'lettuce', name: 'Хрустящий салат', emoji: '🥬', cat: 'veggie', quality: 12, themes: ['burger'] },
+      { id: 'pickles', name: 'Маринованные огурцы', emoji: '🥒', cat: 'veggie', quality: 14, themes: ['burger', 'party'] },
+      { id: 'tomato', name: 'Томаты черри', emoji: '🍅', cat: 'veggie', quality: 15, themes: ['burger', 'breakfast', 'pizza'] },
+      { id: 'onion', name: 'Карамельный лук', emoji: '🧅', cat: 'veggie', quality: 13, themes: ['burger', 'pizza'] },
+      { id: 'shiitake', name: 'Грибы шиитаке', emoji: '🍄', cat: 'veggie', quality: 18, themes: ['asian', 'party', 'pizza'] },
+      { id: 'jalapeno', name: 'Халапеньо', emoji: '🔥', cat: 'veggie', quality: 15, themes: ['burger', 'asian', 'pizza'] },
+      { id: 'olives', name: 'Маслины', emoji: '🫒', cat: 'veggie', quality: 15, themes: ['pizza', 'party'] },
+      { id: 'basil', name: 'Свежий базилик', emoji: '🌿', cat: 'veggie', quality: 16, themes: ['pizza'] },
+
+      // Sauces
+      { id: 'tomatosauce', name: 'Томатный соус', emoji: '🥫', cat: 'sauce', quality: 18, themes: ['pizza'] },
+      { id: 'pesto', name: 'Соус песто', emoji: '🟢', cat: 'sauce', quality: 19, themes: ['pizza', 'party'] },
+      { id: 'truffle', name: 'Трюфельный айоли', emoji: '🫙', cat: 'sauce', quality: 22, themes: ['burger', 'party', 'pizza'] },
+      { id: 'spicymayo', name: 'Спайси-майо', emoji: '🌶️', cat: 'sauce', quality: 16, themes: ['asian', 'burger'] },
+      { id: 'teriyaki', name: 'Соус терияки', emoji: '🍯', cat: 'sauce', quality: 18, themes: ['asian'] },
+      { id: 'bbq', name: 'Соус барбекю', emoji: '🍖', cat: 'sauce', quality: 15, themes: ['burger', 'pizza'] },
+      { id: 'cheesesauce', name: 'Сырная лава', emoji: '🌋', cat: 'sauce', quality: 17, themes: ['burger', 'party', 'pizza'] },
+      { id: 'maple', name: 'Кленовый сироп', emoji: '🍁', cat: 'sauce', quality: 16, themes: ['breakfast'] },
+
+      // Wild / Meme
+      { id: 'pineapple', name: 'Ананасы', emoji: '🍍', cat: 'wild', quality: 14, themes: ['pizza'] },
+      { id: 'chili', name: 'Перец «Огонь»', emoji: '🥵', cat: 'wild', quality: 14, themes: ['asian'] },
+      { id: 'condensed', name: 'Сгущёнка', emoji: '🥛', cat: 'wild', quality: 13, themes: ['breakfast'] },
+      { id: 'herring', name: 'Солёная селёдка', emoji: '🐟', cat: 'wild', quality: 10, themes: ['party'] },
+      { id: 'strawberry', name: 'Свежая клубника', emoji: '🍓', cat: 'wild', quality: 17, themes: ['breakfast', 'party'] },
+      { id: 'goldleaf', name: 'Съедобное золото', emoji: '👑', cat: 'wild', quality: 32, themes: ['party'] }
+    ];
+
+    const COMBOS = [
+      { id: 'classic_burger', name: 'Классический бургер', points: 40, test: ids => ids.has('bun') && ids.has('patty') && ids.has('cheddar') },
+      { id: 'pepperoni_pizza', name: 'Классическая Пепперони', points: 45, test: ids => ids.has('pizzadough') && ids.has('tomatosauce') && ids.has('mozzarella') && ids.has('pepperoni') },
+      { id: 'margherita', name: 'Пицца Маргарита', points: 40, test: ids => ids.has('pizzadough') && ids.has('tomatosauce') && ids.has('mozzarella') && ids.has('basil') },
+      { id: 'hawaiian', name: 'Гавайская пицца', points: 28, test: ids => ids.has('pizzadough') && ids.has('pineapple') && (ids.has('ham') || ids.has('chicken')) },
+      { id: 'bacon_breakfast', name: 'Королевский бекон', points: 28, test: ids => ids.has('bacon') && ids.has('egg') },
+      { id: 'asian_wok', name: 'Азиатский вок', points: 32, test: ids => (ids.has('udon') || ids.has('rice')) && ids.has('teriyaki') },
+      { id: 'avo_toast', name: 'Модный авокадо-тост', points: 34, test: ids => (ids.has('toast') || ids.has('croissant')) && ids.has('avocado') && ids.has('egg') },
+      { id: 'salmon_dream', name: 'Нордический сет', points: 30, test: ids => ids.has('salmon') && ids.has('creamcheese') },
+      { id: 'truffle_lux', name: 'Трюфельный люкс', points: 30, test: ids => ids.has('truffle') && (ids.has('patty') || ids.has('fries') || ids.has('parmesan')) },
+      { id: 'sweet_morning', name: 'Сладкое утро', points: 30, test: ids => ids.has('croissant') && ids.has('strawberry') && (ids.has('maple') || ids.has('condensed')) },
+      { id: 'spicy_kick', name: 'Острый удар', points: 24, test: ids => (ids.has('jalapeno') || ids.has('chili')) && ids.has('spicymayo') },
+      { id: 'seafood_umami', name: 'Морской умами', points: 28, test: ids => ids.has('shrimp') && (ids.has('shiitake') || ids.has('rice')) },
+      { id: 'cheese_bomb', name: 'Сырная бомба', points: 26, test: ids => ids.has('fries') && ids.has('cheesesauce') },
+      { id: 'balance', name: 'Идеальный баланс (4 категории)', points: 35, test: (_, cats) => cats.has('base') && cats.has('protein') && cats.has('veggie') && cats.has('sauce') },
+      { id: 'gold_show', name: 'Роскошная подача', points: 35, test: ids => ids.has('goldleaf') },
+      { id: 'bad_herring', name: 'Гастрономический шок (селёдка + сладкое)', points: -28, test: ids => ids.has('herring') && (ids.has('strawberry') || ids.has('condensed') || ids.has('maple') || ids.has('pineapple')) },
+      { id: 'bad_sweet_meat', name: 'Странный микс (сгущёнка + мясо)', points: -16, test: ids => ids.has('condensed') && (ids.has('patty') || ids.has('bacon') || ids.has('ham') || ids.has('pepperoni')) }
+    ];
+
+    // ==================== AUDIO ====================
+    let audioCtx = null;
+    let soundEnabled = true;
+    function ensureAudio() {
+      if (!audioCtx) {
+        const AC = window.AudioContext || window.webkitAudioContext;
+        if (AC) audioCtx = new AC();
+      }
+      if (audioCtx && audioCtx.state === 'suspended') audioCtx.resume().catch(() => {});
+    }
+    function playTone(freq, dur = 0.12, type = 'triangle', vol = 0.11, delay = 0) {
+      if (!soundEnabled) return;
+      ensureAudio();
+      if (!audioCtx) return;
+      const now = audioCtx.currentTime + delay;
+      const osc = audioCtx.createOscillator();
+      const gain = audioCtx.createGain();
+      osc.type = type;
+      osc.frequency.setValueAtTime(freq, now);
+      gain.gain.setValueAtTime(vol, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + dur);
+      osc.connect(gain);
+      gain.connect(audioCtx.destination);
+      osc.start(now);
+      osc.stop(now + dur);
+    }
+    const sfx = {
+      bid: () => { playTone(520, 0.08, 'triangle', 0.1); playTone(680, 0.1, 'triangle', 0.1, 0.05); },
+      pass: () => { playTone(260, 0.12, 'sine', 0.09); playTone(195, 0.15, 'sine', 0.07, 0.07); },
+      sold: () => { playTone(190, 0.12, 'square', 0.08); playTone(523, 0.12, 'triangle', 0.11, 0.1); playTone(659, 0.18, 'triangle', 0.12, 0.18); },
+      unsold: () => { playTone(240, 0.2, 'sawtooth', 0.05); },
+      win: () => { [523, 659, 784, 1046].forEach((f, i) => playTone(f, 0.22, 'triangle', 0.12, i * 0.09)); },
+      msg: () => { playTone(740, 0.07, 'sine', 0.07); },
+      click: () => { playTone(440, 0.05, 'sine', 0.06); }
+    };
+
+    // ==================== STATE ====================
+    const ROOM_PREFIX = 'aukcion-vkusa-';
+    let peer = null;
+    let hostConns = []; // Host keeps list of { conn, playerIndex }
+    let guestConn = null;
+
+    const state = {
+      mode: 'online', // 'online' | 'pvp' | 'bot'
+      onlineRole: null, // 'host' | 'guest' | null
+      maxOnlinePlayers: 2, // 1..4
+      roomCode: '',
+      myIndex: 0,
+      format: 'open',
+      themeId: 'burger',
+      activeTheme: THEMES[0],
+      budget: 1000,
+      totalRounds: 12,
+      botStyle: 'balanced',
+      players: [], // [{ name, balance, items }]
+      deck: [],
+      lotIndex: 0,
+      history: [],
+      currentBid: 0,
+      leader: null,
+      turn: 0,
+      passed: [],
+      blindTurn: 0,
+      blindBids: [],
+      lotResolved: false,
+      lastWinnerIdx: null,
+      lastPaid: 0,
+      lastBlindReveal: false,
+      gameFinished: false,
+      botTimer: null,
+      chat: [],
+      chatOpen: false,
+      unreadChat: 0
+    };
+
+    const $ = id => document.getElementById(id);
+
+    function showToast(msg) {
+      const el = $('toast');
+      el.textContent = msg;
+      el.classList.remove('hidden');
+      clearTimeout(showToast._t);
+      showToast._t = setTimeout(() => el.classList.add('hidden'), 2400);
+    }
+    function showOnlineError(msg) {
+      const el = $('onlineErrorBanner');
+      if (!msg) { el.classList.add('hidden'); return; }
+      el.textContent = msg;
+      el.classList.remove('hidden');
+    }
+    function shuffle(arr) {
+      const a = [...arr];
+      for (let i = a.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [a[i], a[j]] = [a[j], a[i]];
+      }
+      return a;
+    }
+    function genRoomCode() {
+      const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+      let code = '';
+      for (let i = 0; i < 4; i++) code += chars[Math.floor(Math.random() * chars.length)];
+      return code;
+    }
+    function formatNum(n) { return Number(n).toLocaleString('ru-RU'); }
+    function currentLot() { return state.deck[state.lotIndex] || null; }
+    function isOnline() { return state.mode === 'online' && state.onlineRole !== null; }
+    function isHost() { return state.onlineRole === 'host'; }
+    function isGuest() { return state.onlineRole === 'guest'; }
+    function isBotTurn() { return state.mode === 'bot' && state.turn === 1; }
+    function escapeHtml(s) {
+      return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+    }
+
+    function copyTextFallback(text) {
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        return navigator.clipboard.writeText(text).catch(() => fallbackCopy(text));
+      }
+      fallbackCopy(text);
+      return Promise.resolve();
+    }
+    function fallbackCopy(text) {
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      document.body.appendChild(ta);
+      ta.select();
+      try { document.execCommand('copy'); } catch (e) {}
+      document.body.removeChild(ta);
+    }
+
+    function evaluatePlayer(player) {
+      const ids = new Set(player.items.map(it => it.id));
+      const cats = new Set(player.items.map(it => it.cat));
+      const basePts = player.items.reduce((s, it) => s + it.quality, 0);
+      const themeHits = player.items.filter(it => it.themes.includes(state.activeTheme.id));
+      const themeBonus = themeHits.length * 15;
+      const triggeredCombos = COMBOS.filter(c => c.test(ids, cats));
+      const comboBonus = triggeredCombos.reduce((s, c) => s + c.points, 0);
+      const economyBonus = Math.floor(player.balance / 25);
+      const total = Math.max(0, basePts + themeBonus + comboBonus + economyBonus);
+
+      let dishTitle = 'Смелый эксперимент';
+      if (triggeredCombos.some(c => c.id === 'pepperoni_pizza')) dishTitle = '«Королевская Пепперони»';
+      else if (triggeredCombos.some(c => c.id === 'margherita')) dishTitle = '«Итальянская классика»';
+      else if (triggeredCombos.some(c => c.id === 'classic_burger')) dishTitle = '«Легендарный бургер»';
+      else if (triggeredCombos.some(c => c.id === 'asian_wok')) dishTitle = '«Мастер вока»';
+      else if (triggeredCombos.some(c => c.id === 'avo_toast')) dishTitle = '«Инста-завтрак»';
+      else if (triggeredCombos.some(c => c.id === 'gold_show')) dishTitle = '«Королевский ужин»';
+      else if (player.items.length === 0) dishTitle = '«Пустая тарелка»';
+      else if (themeHits.length >= 3) dishTitle = '«Точно в тему!»';
+
+      return { basePts, themeHits: themeHits.length, themeBonus, triggeredCombos, comboBonus, economyBonus, total, dishTitle };
+    }
+
+    // ==================== SHARED SETTINGS IN TABS ====================
+    function moveSettingsToTab(tab) {
+      const box = $('sharedSettings');
+      box.classList.remove('hidden');
+      const slot = $(`settingsSlot-${tab}`);
+      if (slot) slot.appendChild(box);
+    }
+
+    function renderThemes() {
+      const grid = $('themeGrid');
+      grid.innerHTML = THEMES.map(t => {
+        const active = state.themeId === t.id;
+        return `
+          <button data-theme="${t.id}" class="theme-btn btn-tap p-2.5 rounded-2xl border-2 text-center transition-all ${active ? 'border-orange-500 bg-orange-50 shadow-sm' : 'border-slate-200 bg-white hover:border-orange-200'}">
+            <div class="text-2xl mb-0.5">${t.emoji}</div>
+            <div class="font-bold text-[11px] sm:text-xs text-slate-900 leading-tight">${t.name}</div>
+          </button>
+        `;
+      }).join('');
+      grid.querySelectorAll('.theme-btn').forEach(btn => {
+        btn.addEventListener('click', () => { sfx.click(); state.themeId = btn.dataset.theme; renderThemes(); });
+      });
+    }
+
+    function switchTab(tab) {
+      state.mode = tab;
+      document.querySelectorAll('.mode-tab').forEach(btn => {
+        const active = btn.dataset.tab === tab;
+        btn.className = active
+          ? 'mode-tab btn-tap py-2.5 px-2 rounded-2xl font-extrabold text-xs sm:text-sm transition-all flex items-center justify-center gap-1.5 bg-white text-orange-600 shadow-sm border border-orange-200'
+          : 'mode-tab btn-tap py-2.5 px-2 rounded-2xl font-extrabold text-xs sm:text-sm transition-all flex items-center justify-center gap-1.5 text-slate-600 hover:text-slate-900';
+      });
+      document.querySelectorAll('.tab-panel').forEach(p => p.classList.add('hidden'));
+      $(`tabPanel-${tab}`).classList.remove('hidden');
+      moveSettingsToTab(tab);
+      showOnlineError('');
+    }
+
+    document.querySelectorAll('.mode-tab').forEach(btn => {
+      btn.addEventListener('click', () => { sfx.click(); switchTab(btn.dataset.tab); });
+    });
+
+    document.querySelectorAll('.maxp-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        sfx.click();
+        state.maxOnlinePlayers = parseInt(btn.dataset.maxp, 10);
+        document.querySelectorAll('.maxp-btn').forEach(b => {
+          const on = parseInt(b.dataset.maxp, 10) === state.maxOnlinePlayers;
+          b.className = `maxp-btn btn-tap px-3.5 py-2.5 rounded-xl text-sm font-black border ${on ? 'bg-orange-500 border-orange-500 text-white shadow-sm' : 'bg-white border-slate-200 text-slate-700'}`;
+        });
+      });
+    });
+
+    document.querySelectorAll('.format-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        sfx.click();
+        state.format = btn.dataset.format;
+        document.querySelectorAll('.format-btn').forEach(b => {
+          const on = b.dataset.format === state.format;
+          b.className = `format-btn btn-tap p-3 rounded-2xl border-2 text-left transition-all ${on ? 'border-orange-500 bg-orange-50' : 'border-slate-200 bg-white hover:border-orange-200'}`;
+        });
+      });
+    });
+
+    document.querySelectorAll('.budget-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        sfx.click();
+        state.budget = parseInt(btn.dataset.budget, 10);
+        $('budgetDisplay').textContent = formatNum(state.budget);
+        document.querySelectorAll('.budget-btn').forEach(b => {
+          const on = parseInt(b.dataset.budget, 10) === state.budget;
+          b.className = `budget-btn btn-tap py-1.5 rounded-lg text-xs font-bold border ${on ? 'bg-orange-500 border-orange-500 text-white shadow-sm' : 'bg-white border-slate-200 text-slate-700'}`;
+        });
+      });
+    });
+
+    document.querySelectorAll('.rounds-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        sfx.click();
+        state.totalRounds = parseInt(btn.dataset.rounds, 10);
+        $('roundsDisplay').textContent = `${state.totalRounds} лотов`;
+        document.querySelectorAll('.rounds-btn').forEach(b => {
+          const on = parseInt(b.dataset.rounds, 10) === state.totalRounds;
+          b.className = `rounds-btn btn-tap py-1.5 rounded-lg text-xs font-bold border ${on ? 'bg-orange-500 border-orange-500 text-white shadow-sm' : 'bg-white border-slate-200 text-slate-700'}`;
+        });
+      });
+    });
+
+    // ==================== NETWORKING (PeerJS 1-4 PLAYERS) ====================
+    function destroyPeer() {
+      hostConns.forEach(h => { try { h.conn.close(); } catch (e) {} });
+      hostConns = [];
+      if (guestConn) { try { guestConn.close(); } catch (e) {} guestConn = null; }
+      if (peer) { try { peer.destroy(); } catch (e) {} peer = null; }
+      state.onlineRole = null;
+      $('onlineBadge').classList.add('hidden');
+    }
+
+    function getSyncPayload() {
+      return {
+        format: state.format,
+        activeTheme: state.activeTheme,
+        budget: state.budget,
+        totalRounds: state.totalRounds,
+        players: state.players,
+        deck: state.deck,
+        lotIndex: state.lotIndex,
+        history: state.history,
+        currentBid: state.currentBid,
+        leader: state.leader,
+        turn: state.turn,
+        passed: state.passed,
+        blindBids: state.blindBids.map(b => b !== null ? (state.lotResolved ? b : -1) : null),
+        lotResolved: state.lotResolved,
+        lastWinnerIdx: state.lastWinnerIdx,
+        lastPaid: state.lastPaid,
+        lastBlindReveal: state.lastBlindReveal,
+        gameFinished: state.gameFinished
+      };
+    }
+
+    function broadcast(msg) {
+      if (isHost()) {
+        hostConns.forEach(h => {
+          if (h.conn && h.conn.open) h.conn.send(msg);
+        });
+      }
+    }
+
+    function broadcastState(soundEvent = null) {
+      broadcast({ type: 'STATE_SYNC', payload: getSyncPayload(), sound: soundEvent });
+    }
+
+    function renderLobbyPlayers() {
+      $('lobbyCountText').textContent = `${state.players.length} / ${state.maxOnlinePlayers}`;
+      $('lobbyPlayersList').innerHTML = state.players.map((p, i) => {
+        const c = PLAYER_COLORS[i % PLAYER_COLORS.length];
+        return `<span class="px-3 py-1.5 rounded-full ${c.pill} text-xs font-extrabold">${i + 1}. ${escapeHtml(p.name)}</span>`;
+      }).join('');
+      const canForceStart = isHost() && state.players.length >= 1 && state.players.length < state.maxOnlinePlayers;
+      $('btnHostForceStart').classList.toggle('hidden', !canForceStart);
+    }
+
+    function hostCreateRoom() {
+      showOnlineError('');
+      const hostName = ($('onlineHostName').value || 'Хост').trim();
+
+      // If 1 player selected -> start solo game immediately!
+      if (state.maxOnlinePlayers === 1) {
+        state.onlineRole = null;
+        state.players = [{ name: hostName, balance: state.budget, items: [] }];
+        state.myIndex = 0;
+        startMatchFromPlayers();
+        return;
+      }
+
+      if (typeof Peer === 'undefined') {
+        showOnlineError('Библиотека онлайн-связи (PeerJS) не загрузилась. Проверьте интернет.');
+        return;
+      }
+      destroyPeer();
+      state.mode = 'online';
+      state.onlineRole = 'host';
+      state.myIndex = 0;
+      state.roomCode = genRoomCode();
+      state.players = [{ name: hostName, balance: state.budget, items: [] }];
+      state.chat = [];
+
+      $('setupScreen').classList.add('hidden');
+      $('lobbyScreen').classList.remove('hidden');
+      $('lobbyRoleLabel').textContent = `Хост • Комната до ${state.maxOnlinePlayers} игроков`;
+      $('lobbyRoomCode').textContent = state.roomCode;
+      $('lobbyShareRow').classList.remove('hidden');
+      $('lobbyStatusText').textContent = 'Открываем комнату...';
+      $('btnHome').classList.remove('hidden');
+      renderLobbyPlayers();
+
+      peer = new Peer(ROOM_PREFIX + state.roomCode, { debug: 0 });
+      peer.on('open', () => {
+        $('lobbyStatusText').textContent = 'Комната открыта! Ждём игроков...';
+      });
+      peer.on('connection', (incoming) => {
+        if (state.players.length >= state.maxOnlinePlayers || !$('lobbyScreen').classList.contains('hidden') === false) {
+          incoming.on('open', () => {
+            incoming.send({ type: 'ERROR', text: 'Комната уже заполнена или игра идёт.' });
+            setTimeout(() => incoming.close(), 300);
+          });
+          return;
+        }
+        const newIdx = state.players.length;
+        const entry = { conn: incoming, playerIndex: newIdx };
+        hostConns.push(entry);
+
+        incoming.on('open', () => {
+          $('onlineBadge').classList.remove('hidden');
+        });
+        incoming.on('data', (msg) => {
+          if (!msg || !msg.type) return;
+          if (msg.type === 'JOIN') {
+            state.players.push({ name: (msg.name || `Игрок ${newIdx + 1}`).trim(), balance: state.budget, items: [] });
+            entry.playerIndex = state.players.length - 1;
+            incoming.send({ type: 'WELCOME', myIndex: entry.playerIndex, players: state.players, maxPlayers: state.maxOnlinePlayers });
+            broadcast({ type: 'LOBBY_SYNC', players: state.players, maxPlayers: state.maxOnlinePlayers });
+            renderLobbyPlayers();
+            showToast(`Подключился: ${msg.name}!`);
+            if (state.players.length >= state.maxOnlinePlayers) {
+              setTimeout(() => startMatchFromPlayers(), 450);
+            }
+          } else if (msg.type === 'ACTION') {
+            handleRemoteAction(msg, entry.playerIndex);
+          } else if (msg.type === 'CHAT') {
+            addChatMessage(msg.sender, msg.text, entry.playerIndex, true);
+          }
+        });
+        incoming.on('close', () => {
+          showToast('Один из игроков отключился');
+          hostConns = hostConns.filter(h => h !== entry);
+          if (hostConns.length === 0) $('onlineBadge').classList.add('hidden');
+        });
+      });
+      peer.on('error', (err) => {
+        if (err && err.type === 'unavailable-id') { destroyPeer(); hostCreateRoom(); return; }
+        showToast('Ошибка сети: ' + (err.type || 'нет связи'));
+      });
+    }
+
+    function guestJoinRoom(code) {
+      showOnlineError('');
+      code = (code || '').trim().toUpperCase();
+      if (code.length !== 4) {
+        showOnlineError('Введите 4-значный код комнаты (например, ABCD).');
+        return;
+      }
+      if (typeof Peer === 'undefined') {
+        showOnlineError('Библиотека онлайн-связи (PeerJS) не загрузилась. Проверьте интернет.');
+        return;
+      }
+      destroyPeer();
+      state.mode = 'online';
+      state.onlineRole = 'guest';
+      state.roomCode = code;
+      state.chat = [];
+
+      $('setupScreen').classList.add('hidden');
+      $('lobbyScreen').classList.remove('hidden');
+      $('lobbyRoleLabel').textContent = 'Подключение к комнате';
+      $('lobbyRoomCode').textContent = code;
+      $('lobbyHint').textContent = 'Соединяемся с хостом...';
+      $('lobbyShareRow').classList.add('hidden');
+      $('btnHostForceStart').classList.add('hidden');
+      $('lobbyStatusText').textContent = 'Поиск комнаты...';
+      $('btnHome').classList.remove('hidden');
+
+      peer = new Peer({ debug: 0 });
+      peer.on('open', () => {
+        guestConn = peer.connect(ROOM_PREFIX + code, { reliable: true });
+        guestConn.on('open', () => {
+          $('onlineBadge').classList.remove('hidden');
+          const myName = ($('quickNameInput').value || 'Игрок').trim();
+          guestConn.send({ type: 'JOIN', name: myName });
+          $('lobbyStatusText').textContent = 'Подключено! Ждём старта от хоста...';
+        });
+        guestConn.on('data', (msg) => {
+          if (!msg || !msg.type) return;
+          if (msg.type === 'ERROR') {
+            goToSetup(); showOnlineError(msg.text);
+          } else if (msg.type === 'WELCOME') {
+            state.myIndex = msg.myIndex;
+            state.players = msg.players;
+            state.maxOnlinePlayers = msg.maxPlayers;
+            renderLobbyPlayers();
+          } else if (msg.type === 'LOBBY_SYNC') {
+            state.players = msg.players;
+            state.maxOnlinePlayers = msg.maxPlayers;
+            renderLobbyPlayers();
+          } else if (msg.type === 'STATE_SYNC') {
+            applyRemoteState(msg.payload, msg.sound);
+          } else if (msg.type === 'CHAT') {
+            addChatMessage(msg.sender, msg.text, msg.senderIdx, false);
+          } else if (msg.type === 'TOAST') {
+            showToast(msg.text);
+          }
+        });
+        guestConn.on('close', () => {
+          $('onlineBadge').classList.add('hidden');
+          showToast('Соединение с хостом прервано');
+        });
+      });
+      peer.on('error', (err) => {
+        goToSetup();
+        showOnlineError(err && err.type === 'peer-unavailable'
+          ? `Комната «${code}» не найдена. Проверьте код.`
+          : 'Не удалось подключиться. Попробуйте сменить сеть.');
+      });
+    }
+
+    function applyRemoteState(payload, soundEvent) {
+      Object.assign(state, payload);
+      if (soundEvent && sfx[soundEvent]) sfx[soundEvent]();
+      $('setupScreen').classList.add('hidden');
+      $('lobbyScreen').classList.add('hidden');
+      $('btnHome').classList.remove('hidden');
+      $('btnChatToggle').classList.remove('hidden');
+
+      if (state.gameFinished) renderResultsScreen();
+      else {
+        $('resultsScreen').classList.add('hidden');
+        $('gameScreen').classList.remove('hidden');
+        renderGameScreen();
+      }
+    }
+
+    function handleRemoteAction(msg, actorIdx) {
+      if (msg.action === 'open_bid' && state.turn === actorIdx) placeOpenBid(msg.value, actorIdx);
+      else if (msg.action === 'open_pass' && state.turn === actorIdx) passOpenTurn(actorIdx);
+      else if (msg.action === 'blind_bid') submitBlindBid(msg.value, actorIdx);
+      else if (msg.action === 'play_again') startMatchFromPlayers(true);
+    }
+
+    // ==================== CHAT ====================
+    function addChatMessage(sender, text, senderIdx, shouldBroadcast) {
+      const cleanText = String(text || '').trim().slice(0, 120);
+      if (!cleanText) return;
+      state.chat.push({ sender, text: cleanText, senderIdx, time: new Date().toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' }) });
+      if (shouldBroadcast && isHost()) {
+        broadcast({ type: 'CHAT', sender, text: cleanText, senderIdx });
+      }
+      if (!state.chatOpen && senderIdx !== state.myIndex) {
+        state.unreadChat++;
+        $('chatUnreadBadge').textContent = state.unreadChat;
+        $('chatUnreadBadge').classList.remove('hidden');
+        sfx.msg();
+      }
+      renderChat();
+    }
+
+    function sendChatText(text) {
+      const clean = String(text || '').trim();
+      if (!clean) return;
+      const myName = state.players[state.myIndex]?.name || 'Шеф';
+      if (isGuest() && guestConn && guestConn.open) {
+        guestConn.send({ type: 'CHAT', sender: myName, text: clean });
+      } else {
+        addChatMessage(myName, clean, state.myIndex, isHost());
+      }
+      $('chatInput').value = '';
+    }
+
+    function renderChat() {
+      const box = $('chatMessages');
+      if (!state.chat.length) {
+        box.innerHTML = `<p class="text-xs text-slate-400 text-center py-6">Пока тишина — напиши что-нибудь или кинь смайлик!</p>`;
+        return;
+      }
+      box.innerHTML = state.chat.map(m => {
+        const isMe = m.senderIdx === state.myIndex;
+        const c = PLAYER_COLORS[(m.senderIdx || 0) % PLAYER_COLORS.length];
+        return `
+          <div class="flex flex-col ${isMe ? 'items-end' : 'items-start'}">
+            <div class="text-[10px] font-bold text-slate-400 mb-0.5 px-1">${escapeHtml(m.sender)} • ${m.time}</div>
+            <div class="px-3 py-1.5 rounded-2xl max-w-[85%] break-words ${isMe ? 'bg-orange-500 text-white rounded-br-sm' : `${c.soft} text-slate-800 border ${c.border} rounded-bl-sm`}">${escapeHtml(m.text)}</div>
+          </div>
+        `;
+      }).join('');
+      box.scrollTop = box.scrollHeight;
+    }
+
+    $('btnChatToggle').addEventListener('click', () => {
+      state.chatOpen = true;
+      state.unreadChat = 0;
+      $('chatUnreadBadge').classList.add('hidden');
+      $('chatModal').classList.remove('hidden');
+      renderChat();
+    });
+    $('btnCloseChat').addEventListener('click', () => { state.chatOpen = false; $('chatModal').classList.add('hidden'); });
+    $('chatModal').addEventListener('click', e => { if (e.target === $('chatModal')) { state.chatOpen = false; $('chatModal').classList.add('hidden'); } });
+    $('btnChatSend').addEventListener('click', () => sendChatText($('chatInput').value));
+    $('chatInput').addEventListener('keydown', e => { if (e.key === 'Enter') sendChatText($('chatInput').value); });
+    document.querySelectorAll('.chat-emoji-btn').forEach(btn => {
+      btn.addEventListener('click', () => sendChatText(btn.dataset.emoji));
+    });
+
+    // ==================== GAME START & FLOW ====================
+    function startMatchFromPlayers(resetBalances = false) {
+      clearTimeout(state.botTimer);
+      ensureAudio();
+      sfx.bid();
+
+      if (resetBalances) {
+        state.players = state.players.map(p => ({ ...p, balance: state.budget, items: [] }));
+      } else {
+        state.players = state.players.map(p => ({ ...p, balance: state.budget, items: [] }));
+      }
+
+      const realThemes = THEMES.filter(t => t.id !== 'random');
+      state.activeTheme = state.themeId === 'random'
+        ? realThemes[Math.floor(Math.random() * realThemes.length)]
+        : THEMES.find(t => t.id === state.themeId);
+
+      const excludedIds = THEME_EXCLUDED_BASES[state.activeTheme.id] || [];
+      const eligible = INGREDIENTS.filter(item => !excludedIds.includes(item.id));
+      const pool = shuffle(eligible).slice(0, state.totalRounds).map(item => ({ ...item, mystery: false }));
+      if (pool.length >= 6) {
+        shuffle([...Array(pool.length - 1).keys()].map(i => i + 1)).slice(0, 2).forEach(idx => { pool[idx].mystery = true; });
+      }
+
+      state.deck = pool;
+      state.lotIndex = 0;
+      state.history = [];
+      state.gameFinished = false;
+      state.myIndex = 0;
+
+      $('setupScreen').classList.add('hidden');
+      $('lobbyScreen').classList.add('hidden');
+      $('resultsScreen').classList.add('hidden');
+      $('gameScreen').classList.remove('hidden');
+      $('btnHome').classList.remove('hidden');
+      $('btnChatToggle').classList.remove('hidden');
+
+      startLot(true);
+    }
+
+    function startLot(broadcastIt = true) {
+      clearTimeout(state.botTimer);
+      const playersWithMoney = state.players.filter(p => p.balance > 0).length;
+      if (state.lotIndex >= state.deck.length || playersWithMoney === 0) {
+        state.gameFinished = true;
+        renderResultsScreen();
+        if (broadcastIt) broadcastState('win');
+        return;
+      }
+
+      state.lotResolved = false;
+      state.lastWinnerIdx = null;
+      state.lastPaid = 0;
+      state.lastBlindReveal = false;
+      state.currentBid = 0;
+      state.leader = null;
+      state.passed = state.players.map(p => p.balance <= 0);
+      state.blindBids = state.players.map(() => null);
+      state.blindTurn = Math.max(0, state.players.findIndex(p => p.balance > 0));
+
+      // Rotate starter turn
+      let starter = state.lotIndex % state.players.length;
+      for (let k = 0; k < state.players.length; k++) {
+        const idx = (starter + k) % state.players.length;
+        if (state.players[idx].balance > 0) { starter = idx; break; }
+      }
+      state.turn = starter;
+
+      renderGameScreen();
+      if (broadcastIt) broadcastState('bid');
+      maybeTriggerBotOpen();
+    }
+
+    function renderGameScreen() {
+      const lot = currentLot();
+      if (!lot) return;
+
+      // 1) Big centered theme banner
+      $('bigThemeBanner').textContent = `${state.activeTheme.emoji} ${state.activeTheme.name}`;
+      // 4) Merged lot bar
+      $('roundCounter').textContent = `Лот ${state.lotIndex + 1} / ${state.deck.length}`;
+      $('formatBadge').textContent = state.format === 'open' ? '📢 Открытый' : '🙈 Вслепую';
+      $('usedCount').textContent = state.history.length;
+
+      // Lot showcase (NO description, NO quality/value)
+      const isHidden = lot.mystery && !state.lotResolved;
+      $('lotEmojiBox').textContent = isHidden ? '🎁' : lot.emoji;
+      $('lotEmojiBox').className = isHidden
+        ? 'w-20 h-20 sm:w-24 sm:h-24 rounded-2xl bg-gradient-to-br from-purple-100 to-fuchsia-100 border-2 border-purple-300 flex items-center justify-center text-4xl sm:text-5xl shadow-inner shrink-0 float-emoji'
+        : 'w-20 h-20 sm:w-24 sm:h-24 rounded-2xl bg-gradient-to-br from-amber-50 to-orange-100 border-2 border-orange-200 flex items-center justify-center text-4xl sm:text-5xl shadow-inner shrink-0 float-emoji';
+      $('lotCategory').textContent = isHidden ? 'Сюрприз' : CATEGORY_LABELS[lot.cat];
+      $('lotName').textContent = isHidden ? 'Кот в мешке' : lot.name;
+      $('lotThemeHit').classList.toggle('hidden', isHidden || !lot.themes.includes(state.activeTheme.id));
+      $('lotMysteryBadge').classList.toggle('hidden', !lot.mystery);
+
+      // Areas
+      $('lotResultBox').classList.toggle('hidden', !state.lotResolved);
+      $('openModeArea').classList.toggle('hidden', state.lotResolved || state.format !== 'open');
+      $('blindModeArea').classList.toggle('hidden', state.lotResolved || state.format !== 'blind');
+
+      if (state.lotResolved) {
+        if (state.lastWinnerIdx !== null) {
+          $('resultGavel').textContent = '🔨';
+          $('resultHeadline').textContent = `Продано: ${state.players[state.lastWinnerIdx].name}!`;
+          $('resultSubtext').textContent = `${lot.emoji} ${lot.name} уходит за ${formatNum(state.lastPaid)}`;
+        } else {
+          $('resultGavel').textContent = '💨';
+          $('resultHeadline').textContent = 'Лот ушёл в утиль!';
+          $('resultSubtext').textContent = `Никто не забрал ${lot.emoji} ${lot.name}.`;
+        }
+        const revealGrid = $('blindRevealGrid');
+        revealGrid.classList.toggle('hidden', !state.lastBlindReveal);
+        if (state.lastBlindReveal) {
+          revealGrid.innerHTML = state.players.map((p, i) => {
+            const c = PLAYER_COLORS[i % PLAYER_COLORS.length];
+            return `<div class="p-2.5 rounded-xl ${c.soft} border ${c.border}"><div class="text-[11px] font-bold text-slate-500 truncate">${escapeHtml(p.name)}</div><div class="text-lg font-black ${c.text}">${formatNum(state.blindBids[i] || 0)}</div></div>`;
+          }).join('');
+        }
+        const isLast = state.lotIndex + 1 >= state.deck.length || state.players.every(p => p.balance <= 0);
+        $('btnNextLot').textContent = isLast ? 'Подвести итоги! 🏆' : 'Следующий лот →';
+        $('btnNextLot').classList.toggle('hidden', isGuest());
+        $('guestNextHint').classList.toggle('hidden', !isGuest());
+      } else if (state.format === 'open') {
+        updateOpenUI();
+      } else {
+        updateBlindUI();
+      }
+
+      renderPlayersWithPlates();
+    }
+
+    // 7) Render Players WITH their plates directly underneath!
+    function renderPlayersWithPlates() {
+      const grid = $('playersGrid');
+      const cols = state.players.length === 1 ? 'grid-cols-1' : (state.players.length >= 3 ? 'grid-cols-1 sm:grid-cols-2 lg:grid-cols-4' : 'grid-cols-1 sm:grid-cols-2');
+      grid.className = `grid ${cols} gap-3`;
+
+      const activeIdx = state.format === 'open' ? state.turn : (isOnline() ? -1 : state.blindTurn);
+
+      grid.innerHTML = state.players.map((p, i) => {
+        const c = PLAYER_COLORS[i % PLAYER_COLORS.length];
+        const isActive = !state.lotResolved && activeIdx === i;
+        const isMe = isOnline() && state.myIndex === i;
+        const ev = evaluatePlayer(p);
+        const posCombos = ev.triggeredCombos.filter(cb => cb.points > 0).length;
+        const platesHtml = p.items.length
+          ? p.items.map(it => {
+              const inTheme = it.themes.includes(state.activeTheme.id);
+              return `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg text-[11px] font-bold border ${inTheme ? 'bg-amber-50 border-amber-300 text-amber-900' : 'bg-slate-50 border-slate-200 text-slate-700'}"><span>${it.emoji}</span><span>${it.name}</span><span class="text-[10px] opacity-55">${it.paid}</span></span>`;
+            }).join('')
+          : `<span class="text-[11px] text-slate-400 italic">Тарелка пуста</span>`;
+
+        return `
+          <div class="glass-card rounded-2xl p-3.5 border-2 ${c.border} shadow-sm transition-all flex flex-col gap-2.5 ${isActive ? 'active-turn-ring' : ''}">
+            <div class="flex items-center justify-between gap-2">
+              <div class="flex items-center gap-2 min-w-0">
+                <span class="w-6 h-6 rounded-full ${c.badge} text-white text-xs font-black flex items-center justify-center shrink-0">${i + 1}</span>
+                <span class="font-extrabold text-sm text-slate-900 truncate">${escapeHtml(p.name)}${isMe ? ' (ты)' : ''}</span>
+              </div>
+              <span class="text-lg sm:text-xl font-black ${c.text} shrink-0">${formatNum(p.balance)}</span>
+            </div>
+            <div class="flex items-center justify-between text-[11px] font-bold text-slate-500 border-t border-slate-100 pt-2">
+              <span>🍽️ Тарелка (${p.items.length})</span>
+              <span class="text-amber-600">${posCombos > 0 ? `Комбо: ${posCombos}` : (state.passed[i] && !state.lotResolved && state.format === 'open' ? 'Пас' : '')}</span>
+            </div>
+            <div class="flex flex-wrap gap-1.5 min-h-[28px]">${platesHtml}</div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    // ==================== OPEN AUCTION (ANY MIN BID!) ====================
+    function minNextBid() { return state.leader === null ? 1 : state.currentBid + 1; }
+
+    function updateOpenUI() {
+      const activePlayer = state.players[state.turn];
+      const minBid = minNextBid();
+      const c = PLAYER_COLORS[state.turn % PLAYER_COLORS.length];
+
+      $('currentBidVal').textContent = formatNum(state.currentBid);
+      $('currentLeaderText').textContent = state.leader === null
+        ? 'Нет ставок'
+        : `${state.players[state.leader].name} (${formatNum(state.currentBid)})`;
+      $('turnPrompt').innerHTML = `Сейчас ставит: <span class="${c.text}">${escapeHtml(activePlayer.name)}</span>`;
+      $('minBidHint').textContent = `Минимум: ${formatNum(minBid)} • Баланс: ${formatNum(activePlayer.balance)}`;
+
+      const waiting = isBotTurn() || (isOnline() && state.turn !== state.myIndex);
+      $('openControls').classList.toggle('hidden', waiting);
+      $('waitingTurnBanner').classList.toggle('hidden', !waiting);
+      $('waitingTurnBanner').textContent = isBotTurn() ? '🤖 Бот думает...' : `⏳ Ждём ход: ${activePlayer.name}...`;
+
+      if (!waiting) {
+        $('customBidInput').min = minBid;
+        $('customBidInput').max = activePlayer.balance;
+        if (!document.activeElement || document.activeElement !== $('customBidInput')) {
+          $('customBidInput').value = Math.min(minBid, activePlayer.balance);
+        }
+        $('btnCustomBid').disabled = activePlayer.balance < minBid;
+        document.querySelectorAll('.raise-btn').forEach(btn => {
+          const inc = parseInt(btn.dataset.inc, 10);
+          const target = state.leader === null ? inc : state.currentBid + inc;
+          btn.dataset.target = target;
+          btn.textContent = state.leader === null ? `${formatNum(target)}` : `+${inc}`;
+          btn.disabled = target > activePlayer.balance;
+        });
+        $('btnAllIn').textContent = `Ва-банк (${formatNum(activePlayer.balance)})`;
+        $('btnAllIn').disabled = activePlayer.balance < minBid;
+      }
+    }
+
+    function advanceOpenTurnOrResolve() {
+      // Find remaining non-passed players who can afford at least minNextBid()
+      const activeContenders = state.players
+        .map((p, idx) => ({ p, idx }))
+        .filter(({ p, idx }) => !state.passed[idx] && (idx === state.leader || p.balance >= minNextBid()));
+
+      if (activeContenders.length === 0) {
+        resolveLot(state.leader, state.leader !== null ? state.currentBid : 0, false);
+        return true;
+      }
+      if (state.leader !== null && activeContenders.length === 1 && activeContenders[0].idx === state.leader) {
+        resolveLot(state.leader, state.currentBid, false);
+        return true;
+      }
+
+      // Advance to next active player
+      for (let step = 1; step <= state.players.length; step++) {
+        const nextIdx = (state.turn + step) % state.players.length;
+        if (!state.passed[nextIdx] && state.players[nextIdx].balance >= minNextBid() && nextIdx !== state.leader) {
+          state.turn = nextIdx;
+          return false;
+        }
+      }
+      // Fallback: resolve
+      resolveLot(state.leader, state.leader !== null ? state.currentBid : 0, false);
+      return true;
+    }
+
+    function placeOpenBid(amount, actorIdx = state.turn) {
+      if (state.lotResolved || actorIdx !== state.turn) return;
+      const p = state.players[state.turn];
+      const minBid = minNextBid();
+      const val = Math.floor(Number(amount));
+      if (isNaN(val) || val < minBid || val > p.balance) {
+        if (actorIdx === state.myIndex || !isOnline()) showToast(`Ставка должна быть от ${minBid} до ${p.balance}`);
+        return;
+      }
+      sfx.bid();
+      state.currentBid = val;
+      state.leader = state.turn;
+      state.passed[state.turn] = false;
+
+      if (state.players.length === 1) {
+        resolveLot(0, val, false);
+        return;
+      }
+
+      if (!advanceOpenTurnOrResolve()) {
+        renderGameScreen();
+        broadcastState('bid');
+        maybeTriggerBotOpen();
+      }
+    }
+
+    function passOpenTurn(actorIdx = state.turn) {
+      if (state.lotResolved || actorIdx !== state.turn) return;
+      sfx.pass();
+      state.passed[state.turn] = true;
+
+      if (state.players.length === 1) {
+        resolveLot(null, 0, false);
+        return;
+      }
+
+      if (!advanceOpenTurnOrResolve()) {
+        renderGameScreen();
+        broadcastState('pass');
+        maybeTriggerBotOpen();
+      }
+    }
+
+    document.querySelectorAll('.raise-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const amt = parseInt(btn.dataset.target, 10);
+        if (isGuest()) guestConn.send({ type: 'ACTION', action: 'open_bid', value: amt });
+        else if (!isBotTurn()) placeOpenBid(amt, state.turn);
+      });
+    });
+    $('btnAllIn').addEventListener('click', () => {
+      const amt = state.players[state.turn].balance;
+      if (isGuest()) guestConn.send({ type: 'ACTION', action: 'open_bid', value: amt });
+      else if (!isBotTurn()) placeOpenBid(amt, state.turn);
+    });
+    $('btnCustomBid').addEventListener('click', () => {
+      const amt = parseInt($('customBidInput').value, 10);
+      if (isGuest()) guestConn.send({ type: 'ACTION', action: 'open_bid', value: amt });
+      else if (!isBotTurn()) placeOpenBid(amt, state.turn);
+    });
+    $('btnPass').addEventListener('click', () => {
+      if (isGuest()) guestConn.send({ type: 'ACTION', action: 'open_pass' });
+      else if (!isBotTurn()) passOpenTurn(state.turn);
+    });
+
+    // ==================== BOT AI ====================
+    function estimateBotMaxBid(lot, bot) {
+      const roundsLeft = Math.max(1, state.deck.length - state.lotIndex);
+      const avgBudget = bot.balance / roundsLeft;
+      let desirability = lot.mystery ? 1.15 : (lot.quality / 18);
+      if (!lot.mystery) {
+        if (lot.themes.includes(state.activeTheme.id)) desirability += 0.45;
+        const botIds = new Set(bot.items.map(i => i.id));
+        if (lot.id === 'cheddar' && botIds.has('patty')) desirability += 0.5;
+        if (lot.id === 'pepperoni' && botIds.has('pizzadough')) desirability += 0.5;
+        if (lot.id === 'teriyaki' && (botIds.has('udon') || botIds.has('rice'))) desirability += 0.5;
+      }
+      if (state.botStyle === 'greedy') desirability *= 0.78;
+      if (state.botStyle === 'aggressive') desirability *= 1.28;
+      return Math.max(0, Math.min(bot.balance, Math.round(avgBudget * 1.4 * desirability)));
+    }
+
+    function maybeTriggerBotOpen() {
+      if (!isBotTurn() || state.lotResolved || state.format !== 'open') return;
+      clearTimeout(state.botTimer);
+      state.botTimer = setTimeout(() => {
+        if (state.lotResolved) return;
+        const lot = currentLot(), bot = state.players[1], minBid = minNextBid(), maxBid = estimateBotMaxBid(lot, bot);
+        if (bot.balance < minBid || maxBid < minBid) passOpenTurn(1);
+        else {
+          const step = maxBid - minBid > 70 ? 35 : (maxBid - minBid > 25 ? 15 : 5);
+          const target = Math.min(bot.balance, Math.max(minBid, state.leader === null ? Math.min(35, maxBid) : state.currentBid + step));
+          placeOpenBid(target > maxBid ? minBid : target, 1);
+        }
+      }, 650);
+    }
+
+    // ==================== BLIND AUCTION ====================
+    function setupBlindInputForPlayer(player) {
+      $('blindActivePlayerLabel').textContent = isOnline() ? 'Твоя тайная ставка' : `Тайная ставка: ${player.name}`;
+      $('blindActiveBalance').textContent = formatNum(player.balance);
+      $('blindSlider').max = player.balance;
+      $('blindNumber').max = player.balance;
+      const defVal = Math.min(10, player.balance);
+      $('blindSlider').value = defVal;
+      $('blindNumber').value = defVal;
+    }
+
+    function updateBlindUI() {
+      if (isOnline()) {
+        const alreadySent = state.blindBids[state.myIndex] !== null;
+        $('blindReadyBanner').classList.add('hidden');
+        $('blindInputBox').classList.toggle('hidden', alreadySent);
+        $('blindWaitingBanner').classList.toggle('hidden', !alreadySent);
+        if (!alreadySent) setupBlindInputForPlayer(state.players[state.myIndex]);
+      } else {
+        const p = state.players[state.blindTurn];
+        $('blindReadyBanner').classList.remove('hidden');
+        $('blindInputBox').classList.add('hidden');
+        $('blindWaitingBanner').classList.add('hidden');
+        $('blindTurnBadge').textContent = `Тайная ставка ${state.blindTurn + 1}/${state.players.length}`;
+        $('blindPromptTitle').textContent = `Передайте экран: ${p.name}`;
+      }
+    }
+
+    $('btnBlindUnlock').addEventListener('click', () => {
+      sfx.click();
+      $('blindReadyBanner').classList.add('hidden');
+      $('blindInputBox').classList.remove('hidden');
+      setupBlindInputForPlayer(state.players[state.blindTurn]);
+    });
+    $('blindSlider').addEventListener('input', () => { $('blindNumber').value = $('blindSlider').value; });
+    $('blindNumber').addEventListener('input', () => {
+      const idx = isOnline() ? state.myIndex : state.blindTurn;
+      let v = Math.max(0, Math.min(state.players[idx].balance, parseInt($('blindNumber').value, 10) || 0));
+      $('blindSlider').value = v;
+    });
+    document.querySelectorAll('.blind-quick').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const idx = isOnline() ? state.myIndex : state.blindTurn;
+        const v = Math.min(state.players[idx].balance, parseInt(btn.dataset.blindSet, 10));
+        $('blindSlider').value = v; $('blindNumber').value = v;
+      });
+    });
+    $('btnBlindHalf').addEventListener('click', () => {
+      const idx = isOnline() ? state.myIndex : state.blindTurn;
+      const v = Math.floor(state.players[idx].balance / 2);
+      $('blindSlider').value = v; $('blindNumber').value = v;
+    });
+
+    function submitBlindBid(bid, actorIdx) {
+      if (state.lotResolved) return;
+      const p = state.players[actorIdx];
+      state.blindBids[actorIdx] = Math.max(0, Math.min(p.balance, Math.floor(Number(bid) || 0)));
+
+      if (state.mode === 'bot') {
+        const botMax = estimateBotMaxBid(currentLot(), state.players[1]);
+        state.blindBids[1] = Math.max(0, Math.min(state.players[1].balance, Math.round(botMax * 0.72 + (Math.random() * 20 - 10))));
+        resolveBlindBids();
+        return;
+      }
+
+      if (state.blindBids.every(b => b !== null)) {
+        resolveBlindBids();
+      } else {
+        if (!isOnline()) state.blindTurn = state.blindBids.findIndex(b => b === null);
+        renderGameScreen();
+        broadcastState('bid');
+      }
+    }
+
+    $('btnBlindLock').addEventListener('click', () => {
+      sfx.bid();
+      const val = parseInt($('blindNumber').value, 10) || 0;
+      if (isGuest()) {
+        guestConn.send({ type: 'ACTION', action: 'blind_bid', value: val });
+        state.blindBids[state.myIndex] = val;
+        renderGameScreen();
+      } else {
+        submitBlindBid(val, isOnline() ? 0 : state.blindTurn);
+      }
+    });
+
+    function resolveBlindBids() {
+      const maxBid = Math.max(...state.blindBids.map(b => b || 0));
+      if (maxBid <= 0) {
+        resolveLot(null, 0, true);
+        return;
+      }
+      const winners = state.blindBids.map((b, i) => b === maxBid ? i : -1).filter(i => i >= 0);
+      const winner = winners[Math.floor(Math.random() * winners.length)];
+      if (winners.length > 1) {
+        showToast('Ничья по ставкам — решила монетка!');
+        broadcast({ type: 'TOAST', text: 'Ничья по ставкам — решила монетка!' });
+      }
+      resolveLot(winner, maxBid, true);
+    }
+
+    function resolveLot(winnerIdx, paid, showBlindReveal = false) {
+      state.lotResolved = true;
+      state.lastWinnerIdx = winnerIdx;
+      state.lastPaid = paid;
+      state.lastBlindReveal = showBlindReveal;
+      clearTimeout(state.botTimer);
+
+      const lot = currentLot();
+      if (winnerIdx !== null) {
+        sfx.sold();
+        state.players[winnerIdx].balance -= paid;
+        state.players[winnerIdx].items.push({ ...lot, paid });
+      } else sfx.unsold();
+
+      state.history.push({ round: state.lotIndex + 1, lot, winnerName: winnerIdx !== null ? state.players[winnerIdx].name : null, winnerIdx, paid });
+      renderGameScreen();
+      broadcastState(winnerIdx !== null ? 'sold' : 'unsold');
+    }
+
+    $('btnNextLot').addEventListener('click', () => {
+      if (isGuest()) return;
+      sfx.click();
+      state.lotIndex++;
+      startLot(true);
+    });
+
+    // ==================== HISTORY & RESULTS ====================
+    function renderHistory() {
+      const list = $('logList');
+      if (!state.history.length) {
+        list.innerHTML = `<p class="text-slate-400 text-center py-6">Пока ни один лот не разыгран.</p>`;
+        return;
+      }
+      list.innerHTML = [...state.history].reverse().map(h => {
+        const badge = h.winnerIdx !== null
+          ? `<span class="${PLAYER_COLORS[h.winnerIdx % PLAYER_COLORS.length].text} font-bold">${escapeHtml(h.winnerName)} • ${formatNum(h.paid)}</span>`
+          : `<span class="text-slate-400 font-semibold">Не продан</span>`;
+        return `<div class="flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-slate-50 border border-slate-100"><div class="flex items-center gap-2 min-w-0"><span class="text-xs font-bold text-slate-400 w-5">#${h.round}</span><span class="text-lg">${h.lot.emoji}</span><span class="font-bold text-slate-800 truncate">${h.lot.name}</span></div><div class="text-xs shrink-0">${badge}</div></div>`;
+      }).join('');
+    }
+
+    function getLayerStyle(it) {
+      const map = {
+        patty:       { bg: 'linear-gradient(180deg,#5C2D16,#3E1D0E)', h: 22, r: '8px' },
+        pepperoni:   { bg: 'linear-gradient(180deg,#DC2626,#991B1B)', h: 14, r: '999px' },
+        chicken:     { bg: 'linear-gradient(180deg,#FDE68A,#D97706)', h: 18, r: '8px' },
+        salmon:      { bg: 'linear-gradient(180deg,#FB923C,#EA580C)', h: 15, r: '7px' },
+        shrimp:      { bg: 'linear-gradient(180deg,#FDA4AF,#F43F5E)', h: 15, r: '9px' },
+        bacon:       { bg: 'repeating-linear-gradient(90deg,#991B1B 0 18px,#FECACA 18px 26px)', h: 12, r: '5px' },
+        egg:         { bg: 'linear-gradient(180deg,#FFFFFF 0%,#FEF08A 55%,#F59E0B 100%)', h: 16, r: '999px' },
+        tofu:        { bg: 'linear-gradient(180deg,#FEF9C3,#EAB308)', h: 15, r: '6px' },
+        ham:         { bg: 'linear-gradient(180deg,#FDA4AF,#E11D48)', h: 13, r: '6px' },
+        cheddar:     { bg: 'linear-gradient(180deg,#FACC15,#F59E0B)', h: 11, r: '4px' },
+        mozzarella:  { bg: 'linear-gradient(180deg,#FFFFFF,#F1F5F9)', h: 12, r: '8px' },
+        parmesan:    { bg: 'linear-gradient(180deg,#FEF3C7,#FDE68A)', h: 10, r: '6px' },
+        creamcheese: { bg: 'linear-gradient(180deg,#FFFBEB,#F8FAFC)', h: 11, r: '7px' },
+        avocado:     { bg: 'linear-gradient(180deg,#A3E635,#65A30D)', h: 13, r: '7px' },
+        lettuce:     { bg: 'linear-gradient(180deg,#4ADE80,#16A34A)', h: 13, r: '999px' },
+        pickles:     { bg: 'linear-gradient(180deg,#65A30D,#3F6212)', h: 11, r: '5px' },
+        tomato:      { bg: 'linear-gradient(180deg,#EF4444,#B91C1C)', h: 12, r: '6px' },
+        onion:       { bg: 'linear-gradient(180deg,#D8B4FE,#9333EA)', h: 10, r: '5px' },
+        shiitake:    { bg: 'linear-gradient(180deg,#A16207,#713F12)', h: 12, r: '8px' },
+        jalapeno:    { bg: 'linear-gradient(180deg,#22C55E,#15803D)', h: 10, r: '6px' },
+        olives:      { bg: 'linear-gradient(180deg,#334155,#0F172A)', h: 10, r: '999px' },
+        basil:       { bg: 'linear-gradient(180deg,#16A34A,#14532D)', h: 11, r: '999px' },
+        tomatosauce: { bg: 'linear-gradient(180deg,#DC2626,#B91C1C)', h: 10, r: '999px' },
+        pesto:       { bg: 'linear-gradient(180deg,#22C55E,#15803D)', h: 10, r: '999px' },
+        truffle:     { bg: 'linear-gradient(180deg,#E7E5E4,#A8A29E)', h: 10, r: '999px' },
+        spicymayo:   { bg: 'linear-gradient(180deg,#FB923C,#EA580C)', h: 10, r: '999px' },
+        teriyaki:    { bg: 'linear-gradient(180deg,#78350F,#451A03)', h: 10, r: '999px' },
+        bbq:         { bg: 'linear-gradient(180deg,#7C2D12,#431407)', h: 10, r: '999px' },
+        cheesesauce: { bg: 'linear-gradient(180deg,#FDE047,#EAB308)', h: 11, r: '999px' },
+        maple:       { bg: 'linear-gradient(180deg,#D97706,#92400E)', h: 9, r: '999px' },
+        pineapple:   { bg: 'linear-gradient(180deg,#FEF08A,#EAB308)', h: 13, r: '6px' },
+        chili:       { bg: 'linear-gradient(180deg,#EF4444,#7F1D1D)', h: 12, r: '999px' },
+        condensed:   { bg: 'linear-gradient(180deg,#FFFBEB,#FEF3C7)', h: 10, r: '999px' },
+        herring:     { bg: 'linear-gradient(180deg,#CBD5E1,#64748B)', h: 14, r: '8px' },
+        strawberry:  { bg: 'linear-gradient(180deg,#FB7185,#E11D48)', h: 14, r: '8px' },
+        goldleaf:    { bg: 'linear-gradient(90deg,#FDE047,#F59E0B,#FEF08A)', h: 10, r: '999px' }
+      };
+      return map[it.id] || { bg: 'linear-gradient(180deg,#FED7AA,#FDBA74)', h: 14, r: '8px' };
+    }
+
+    const THEME_EXCLUDED_BASES = {
+      burger: ['bun'],
+      pizza: ['pizzadough'],
+      asian: ['rice', 'udon'],
+      breakfast: ['toast'],
+      party: []
+    };
+
+    const ENGLISH_ING = {
+      bun: 'golden brioche burger bun',
+      pizzadough: 'artisan baked pizza crust',
+      lavash: 'crispy flatbread wrap',
+      rice: 'steamed jasmine rice',
+      udon: 'thick Japanese udon noodles',
+      toast: 'golden toasted sourdough bread',
+      fries: 'crispy golden french fries',
+      croissant: 'flaky butter croissant',
+      tortilla: 'soft toasted tortilla',
+      patty: 'thick juicy seared beef patty',
+      pepperoni: 'crispy curled pepperoni slices',
+      chicken: 'grilled sliced chicken breast',
+      salmon: 'fresh smoked salmon slices',
+      shrimp: 'grilled tiger shrimp',
+      bacon: 'crispy smoked bacon strips',
+      egg: 'soft poached egg with runny yolk',
+      tofu: 'golden pan-fried tofu cubes',
+      ham: 'thin cured Spanish ham slices',
+      cheddar: 'melted cheddar cheese slice',
+      mozzarella: 'melted fresh mozzarella cheese',
+      parmesan: 'shaved parmesan cheese curls',
+      creamcheese: 'creamy whipped cream cheese',
+      avocado: 'fresh sliced ripe avocado',
+      lettuce: 'crisp green lettuce leaves',
+      pickles: 'sliced crunchy dill pickles',
+      tomato: 'halved red cherry tomatoes',
+      onion: 'caramelized sweet purple onions',
+      shiitake: 'sauteed shiitake mushrooms',
+      jalapeno: 'sliced fresh green jalapeno peppers',
+      olives: 'sliced black olives',
+      basil: 'fresh green basil leaves',
+      tomatosauce: 'rich red tomato sauce',
+      pesto: 'vibrant green basil pesto sauce',
+      truffle: 'creamy truffle aioli drizzle',
+      spicymayo: 'orange spicy mayo drizzle',
+      teriyaki: 'glossy dark teriyaki glaze',
+      bbq: 'smoky barbecue sauce drizzle',
+      cheesesauce: 'flowing melted yellow cheese sauce',
+      maple: 'golden maple syrup drizzle',
+      pineapple: 'juicy golden pineapple chunks',
+      chili: 'bright red spicy chili peppers',
+      condensed: 'thick white sweetened condensed milk drizzle',
+      herring: 'silver salted herring fillets',
+      strawberry: 'fresh sliced red strawberries',
+      goldleaf: 'luxurious edible 24k gold leaf flakes'
+    };
+
+    function buildDishPrompt(themeId, items) {
+      const baseDesc = {
+        burger: 'a gourmet tall burger stacked between toasted golden brioche buns with sesame seeds, side-view close-up showing every single layer clearly inside',
+        pizza: 'an overhead top-down photo of a freshly baked round artisan pizza with golden crust, clearly showing every single topping evenly placed across the pizza',
+        asian: 'an angled close-up photo of a steaming ceramic Japanese wok ramen bowl with chopsticks and a bed of noodles and rice, clearly showing every topping arranged on top',
+        breakfast: 'a bright morning overhead photo of a gourmet breakfast plate with golden toasted sourdough bread as the base, clearly showing every ingredient nicely plated',
+        party: 'an abundant festive wooden platter table spread, clearly showing every single ingredient plated beautifully side by side'
+      }[themeId] || 'a gourmet dish on a ceramic plate';
+
+      if (!items.length) {
+        return `photorealistic food photography of ${baseDesc}, completely empty plain base with no toppings, natural daylight, appetizing, sharp focus`;
+      }
+      const list = items.map(it => ENGLISH_ING[it.id] || it.name).join(', ');
+      return `photorealistic studio food photography of ${baseDesc}, packed with clearly visible: ${list}. Natural warm restaurant lighting, crisp texture, every ingredient distinctly recognizable, appetizing high resolution, no text, no watermark`;
+    }
+
+    function pollinationsUrl(prompt, seed) {
+      return `https://image.pollinations.ai/prompt/${encodeURIComponent(prompt)}?width=768&height=768&nologo=true&seed=${seed}`;
+    }
+
+    function renderDishArt(themeId, items) {
+      if (!items.length) {
+        return `
+          <div class="relative mx-auto w-56 h-48 flex flex-col items-center justify-center rounded-3xl bg-gradient-to-b from-amber-50 to-orange-50 border border-orange-100">
+            <div class="w-36 h-12 rounded-full bg-white border-4 border-slate-200 shadow-inner flex items-center justify-center">
+              <div class="w-24 h-6 rounded-full border border-dashed border-slate-200"></div>
+            </div>
+            <span class="mt-3 text-xs font-bold text-slate-400">Пустая тарелка!</span>
+          </div>
+        `;
+      }
+
+      const hasGold = items.some(i => i.id === 'goldleaf');
+      const sparkle = hasGold ? '<span class="absolute -top-2 right-4 text-xl animate-bounce">✨</span><span class="absolute top-3 left-4 text-lg animate-pulse">👑</span>' : '';
+
+      // 1. BURGER SHAPE: Top bun + stacked ingredient layers + bottom bun!
+      if (themeId === 'burger') {
+        const fillings = items.filter(i => i.id !== 'bun');
+        const layersHtml = fillings.map((it, idx) => {
+          const st = getLayerStyle(it);
+          const wave = idx % 2 === 0 ? 'w-[86%]' : 'w-[92%]';
+          return `
+            <div class="${wave} relative flex items-center justify-center gap-1 shadow-sm border border-black/10 px-2 text-center transition-transform hover:scale-105"
+                 style="background:${st.bg}; min-height:${Math.max(st.h, 22)}px; border-radius:${st.r};"
+                 title="${escapeHtml(it.name)}">
+              <span class="text-sm leading-none drop-shadow-sm">${it.emoji}</span>
+              <span class="text-[10px] font-extrabold text-white drop-shadow-[0_1px_2px_rgba(0,0,0,0.65)] truncate">${escapeHtml(it.name)}</span>
+            </div>
+          `;
+        }).join('');
+
+        return `
+          <div class="relative mx-auto w-full max-w-[280px] rounded-3xl bg-gradient-to-b from-amber-50 to-orange-100/70 border border-orange-200/80 px-4 py-5 flex flex-col items-center justify-end min-h-[230px]">
+            ${sparkle}
+            <!-- Top Brioche Bun -->
+            <div class="relative w-[88%] h-14 bg-gradient-to-b from-amber-300 via-amber-400 to-orange-500 rounded-t-[999px] rounded-b-lg shadow-md border-b-4 border-orange-600/30 flex items-center justify-center overflow-hidden">
+              <span class="absolute top-2.5 left-[20%] w-2 h-1 bg-amber-100 rounded-full rotate-12"></span>
+              <span class="absolute top-3.5 left-[38%] w-2 h-1 bg-amber-100 rounded-full -rotate-12"></span>
+              <span class="absolute top-2 left-[56%] w-2 h-1 bg-amber-100 rounded-full rotate-6"></span>
+              <span class="absolute top-4 left-[72%] w-2 h-1 bg-amber-100 rounded-full -rotate-6"></span>
+              <span class="absolute top-6 left-[28%] w-1.5 h-1 bg-amber-100 rounded-full rotate-45"></span>
+              <span class="absolute top-6 left-[62%] w-1.5 h-1 bg-amber-100 rounded-full -rotate-12"></span>
+            </div>
+            <!-- Stacked Ingredients Inside -->
+            <div class="w-full flex flex-col items-center gap-1 my-1">
+              ${layersHtml || '<div class="text-xs font-bold text-orange-400 py-2">Только булки!</div>'}
+            </div>
+            <!-- Bottom Bun -->
+            <div class="w-[88%] h-7 bg-gradient-to-b from-amber-400 to-orange-500 rounded-t-md rounded-b-2xl shadow-md border-t border-amber-200/60"></div>
+            <!-- Plate shadow -->
+            <div class="w-[96%] h-3 mt-1.5 rounded-full bg-amber-900/15"></div>
+          </div>
+        `;
+      }
+
+      // 2. PIZZA SHAPE: Round crust + sauce/cheese base + scattered toppings!
+      if (themeId === 'pizza') {
+        const hasTomato = items.some(i => i.id === 'tomatosauce');
+        const hasPesto = items.some(i => i.id === 'pesto');
+        const hasCheese = items.some(i => ['mozzarella', 'cheddar', 'parmesan', 'cheesesauce'].includes(i.id));
+        const sauceBg = hasPesto ? '#16A34A' : (hasTomato ? '#DC2626' : '#F59E0B');
+        const cheeseOverlay = hasCheese ? 'radial-gradient(circle, #FEF9C3 42%, #FDE047 68%, transparent 72%)' : 'none';
+        const toppings = items.filter(i => !['pizzadough', 'tomatosauce', 'pesto'].includes(i.id));
+
+        const scatter = toppings.map((it, idx) => {
+          const angle = (idx / Math.max(1, toppings.length)) * Math.PI * 2;
+          const dist = toppings.length === 1 ? 0 : (idx % 2 === 0 ? 52 : 34);
+          const x = 50 + Math.cos(angle) * (dist * 0.62);
+          const y = 50 + Math.sin(angle) * (dist * 0.62);
+          return `<div class="absolute -translate-x-1/2 -translate-y-1/2 flex items-center justify-center w-9 h-9 rounded-full bg-white/85 shadow-sm border border-amber-200 text-xl" style="left:${x.toFixed(1)}%; top:${y.toFixed(1)}%;" title="${escapeHtml(it.name)}">${it.emoji}</div>`;
+        }).join('');
+
+        return `
+          <div class="relative mx-auto w-full max-w-[280px] rounded-3xl bg-gradient-to-b from-amber-50 to-orange-100/70 border border-orange-200/80 p-5 flex flex-col items-center justify-center min-h-[240px]">
+            ${sparkle}
+            <div class="relative w-48 h-48 rounded-full bg-gradient-to-br from-amber-300 via-amber-500 to-orange-600 p-3 shadow-xl border-2 border-amber-700/20">
+              <div class="relative w-full h-full rounded-full overflow-hidden shadow-inner border-2 border-amber-700/20" style="background:${sauceBg};">
+                <div class="absolute inset-1.5 rounded-full" style="background:${cheeseOverlay};"></div>
+                <!-- Slice lines -->
+                <div class="absolute inset-0 pointer-events-none opacity-20">
+                  <div class="absolute top-0 bottom-0 left-1/2 w-0.5 bg-amber-900"></div>
+                  <div class="absolute left-0 right-0 top-1/2 h-0.5 bg-amber-900"></div>
+                </div>
+                ${scatter || '<div class="absolute inset-0 flex items-center justify-center text-xs font-black text-white drop-shadow">Маргарита-лайт!</div>'}
+              </div>
+            </div>
+            <div class="w-40 h-2.5 mt-2 rounded-full bg-amber-900/15"></div>
+          </div>
+        `;
+      }
+
+      // 3. ASIAN WOK / RAMEN BOWL SHAPE
+      if (themeId === 'asian') {
+        const hasUdon = items.some(i => i.id === 'udon');
+        const hasRice = items.some(i => i.id === 'rice');
+        const hasTeriyaki = items.some(i => i.id === 'teriyaki');
+        const baseBg = hasTeriyaki
+          ? 'linear-gradient(180deg,#78350F,#92400E)'
+          : (hasUdon ? 'linear-gradient(180deg,#FEF08A,#F59E0B)' : (hasRice ? 'linear-gradient(180deg,#FFFFFF,#F1F5F9)' : 'linear-gradient(180deg,#FDE68A,#D97706)'));
+        const toppingsHtml = items.slice(0, 12).map(it =>
+          `<div class="flex flex-col items-center bg-white/85 rounded-xl px-1.5 py-1 shadow-sm border border-amber-200"><span class="text-xl leading-none">${it.emoji}</span></div>`
+        ).join('');
+
+        return `
+          <div class="relative mx-auto w-full max-w-[280px] rounded-3xl bg-gradient-to-b from-amber-50 to-orange-100/70 border border-orange-200/80 px-4 pt-7 pb-5 flex flex-col items-center justify-center min-h-[240px]">
+            ${sparkle}
+            <!-- Chopsticks -->
+            <div class="relative w-52 h-3 mb-0.5">
+              <div class="absolute right-1 -top-2 w-40 h-1.5 rounded-full bg-amber-800 rotate-[-10deg] shadow-sm"></div>
+              <div class="absolute right-3 top-0 w-40 h-1.5 rounded-full bg-amber-700 rotate-[-4deg] shadow-sm"></div>
+            </div>
+            <!-- Bowl Contents -->
+            <div class="w-48 min-h-[82px] rounded-t-[60px] rounded-b-xl px-3 py-3 border-4 border-slate-800 border-b-0 flex flex-wrap items-center justify-center gap-1.5 shadow-inner" style="background:${baseBg};">
+              ${toppingsHtml}
+            </div>
+            <!-- Ceramic Bowl Base -->
+            <div class="w-52 h-16 bg-gradient-to-b from-slate-900 via-rose-900 to-slate-900 rounded-b-[999px] border-t-4 border-amber-400 shadow-xl flex items-center justify-center">
+              <span class="text-[11px] font-black tracking-widest uppercase text-amber-300/90">WOK • BOWL</span>
+            </div>
+            <div class="w-28 h-2.5 mt-1.5 rounded-full bg-slate-900/20"></div>
+          </div>
+        `;
+      }
+
+      // 4. BREAKFAST PLATE OR 5. PARTY PLATTER
+      const isParty = themeId === 'party';
+      const plateItems = items.map(it =>
+        `<div class="flex flex-col items-center bg-white/95 rounded-2xl px-2 py-1.5 shadow-sm border border-orange-100"><span class="text-2xl leading-none">${it.emoji}</span><span class="text-[9px] font-bold text-slate-600 mt-0.5 max-w-[64px] truncate">${escapeHtml(it.name)}</span></div>`
+      ).join('');
+
+      return `
+        <div class="relative mx-auto w-full max-w-[300px] rounded-3xl ${isParty ? 'bg-gradient-to-b from-violet-50 to-amber-50 border-violet-200' : 'bg-gradient-to-b from-amber-50 to-orange-100/70 border-orange-200/80'} border p-5 flex flex-col items-center justify-center min-h-[240px]">
+          ${sparkle}
+          <div class="w-full ${isParty ? 'rounded-[2.5rem] border-amber-400' : 'rounded-full border-orange-200'} bg-white border-4 shadow-xl p-4 flex flex-wrap items-center justify-center gap-2 min-h-[168px]">
+            ${plateItems}
+          </div>
+          <div class="w-44 h-2.5 mt-2 rounded-full bg-slate-900/15"></div>
+        </div>
+      `;
+    }
+
+    function loadAiPhoto(idx, seed) {
+      const p = state.players[idx];
+      if (!p) return;
+      const prompt = buildDishPrompt(state.activeTheme.id, p.items);
+      const url = pollinationsUrl(prompt, seed);
+      const img = $(`dishAiImg-${idx}`);
+      const loader = $(`dishAiLoader-${idx}`);
+      const errBox = $(`dishAiErr-${idx}`);
+      if (!img) return;
+      loader.classList.remove('hidden');
+      errBox.classList.add('hidden');
+      img.classList.add('opacity-0');
+      img.onload = () => {
+        loader.classList.add('hidden');
+        img.classList.remove('opacity-0');
+      };
+      img.onerror = () => {
+        loader.classList.add('hidden');
+        errBox.classList.remove('hidden');
+      };
+      img.src = url;
+    }
+
+    function renderResultsScreen() {
+      sfx.win();
+      $('gameScreen').classList.add('hidden');
+      $('resultsScreen').classList.remove('hidden');
+
+      $('resultThemeEmoji').textContent = state.activeTheme.emoji;
+      $('winnerBanner').textContent = `Тема: ${state.activeTheme.name}`;
+      $('winnerName').textContent = state.players.length === 1 ? 'Вот твоё блюдо!' : 'Вот что у вас получилось!';
+      $('winnerSummary').textContent = 'ИИ-фото собирается автоматически по вашим ингредиентам';
+
+      const grid = $('finalPlayersGrid');
+      grid.className = `p-4 sm:p-6 grid grid-cols-1 ${state.players.length >= 2 ? 'md:grid-cols-2' : ''} gap-4`;
+      grid.innerHTML = state.players.map((p, idx) => {
+        const c = PLAYER_COLORS[idx % PLAYER_COLORS.length];
+        const ingHtml = p.items.length
+          ? p.items.map(it => `<span class="px-2 py-1 rounded-lg bg-slate-100 text-xs font-bold text-slate-700">${it.emoji} ${escapeHtml(it.name)}</span>`).join('')
+          : `<span class="text-xs text-slate-400 italic">Только основа без начинки</span>`;
+
+        return `
+          <div class="rounded-3xl border-2 ${c.border} bg-white p-4 sm:p-5 space-y-3 shadow-sm flex flex-col">
+            <div class="flex items-center justify-between gap-2">
+              <div class="flex items-center gap-2 min-w-0">
+                <span class="w-7 h-7 rounded-full ${c.badge} text-white text-xs font-black flex items-center justify-center shrink-0">${idx + 1}</span>
+                <h3 class="text-lg font-black text-slate-900 truncate">${escapeHtml(p.name)}</h3>
+              </div>
+              <span class="text-xs font-bold px-2.5 py-1 rounded-full ${c.pill} shrink-0">${p.items.length} ингр.</span>
+            </div>
+
+            <!-- AI Photorealistic Dish Container -->
+            <div class="relative w-full aspect-square max-w-[340px] mx-auto rounded-2xl overflow-hidden bg-gradient-to-br from-amber-50 to-orange-100 border border-orange-200 shadow-inner">
+              <img id="dishAiImg-${idx}" alt="Блюдо ${escapeHtml(p.name)}" class="w-full h-full object-cover transition-opacity duration-500 opacity-0" />
+              <div id="dishAiLoader-${idx}" class="absolute inset-0 flex flex-col items-center justify-center gap-2 p-4 text-center">
+                <div class="w-9 h-9 rounded-full border-4 border-orange-200 border-t-orange-500 animate-spin"></div>
+                <div class="text-xs font-extrabold text-orange-700">Рисуем фото блюда...</div>
+                <div class="text-[10px] text-slate-500">Обычно занимает 5–12 секунд</div>
+              </div>
+              <div id="dishAiErr-${idx}" class="hidden absolute inset-0 flex flex-col items-center justify-center gap-2 p-4 text-center bg-amber-50/95">
+                <div class="text-3xl">📸</div>
+                <div class="text-xs font-bold text-slate-700">Сервис ИИ-фото сейчас занят</div>
+                <button data-retry="${idx}" class="btn-retry-ai btn-tap px-3 py-1.5 rounded-lg bg-orange-500 text-white text-xs font-bold">Попробовать ещё раз</button>
+              </div>
+            </div>
+
+            <div class="flex gap-2 justify-center">
+              <button data-regen="${idx}" class="btn-regen-ai btn-tap px-3 py-1.5 rounded-xl bg-orange-50 hover:bg-orange-100 text-orange-700 text-xs font-bold border border-orange-200">
+                🔄 Новое фото
+              </button>
+              <button data-copy-prompt="${idx}" class="btn-copy-prompt btn-tap px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold border border-slate-200">
+                📋 Скопировать промпт
+              </button>
+            </div>
+
+            <div class="flex flex-wrap gap-1.5 justify-center pt-1">${ingHtml}</div>
+          </div>
+        `;
+      }).join('');
+
+      // Kick off AI photo generation for each player
+      state.players.forEach((_, idx) => {
+        const seed = Math.floor(Math.random() * 999999);
+        loadAiPhoto(idx, seed);
+      });
+
+      grid.querySelectorAll('.btn-regen-ai, .btn-retry-ai').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const idx = parseInt(btn.dataset.regen || btn.dataset.retry, 10);
+          loadAiPhoto(idx, Math.floor(Math.random() * 999999));
+        });
+      });
+
+      grid.querySelectorAll('.btn-copy-prompt').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const idx = parseInt(btn.dataset.copyPrompt, 10);
+          const p = state.players[idx];
+          const prompt = buildDishPrompt(state.activeTheme.id, p.items);
+          copyTextFallback(prompt).then(() => showToast('Промпт скопирован!'));
+        });
+      });
+
+      if (typeof confetti === 'function') confetti({ particleCount: 95, spread: 75, origin: { y: 0.6 } });
+    }
+
+    // ==================== BUTTON BINDINGS ====================
+    function goToSetup() {
+      clearTimeout(state.botTimer);
+      destroyPeer();
+      $('setupScreen').classList.remove('hidden');
+      $('lobbyScreen').classList.add('hidden');
+      $('gameScreen').classList.add('hidden');
+      $('resultsScreen').classList.add('hidden');
+      $('btnHome').classList.add('hidden');
+      $('btnChatToggle').classList.add('hidden');
+    }
+
+    $('btnHome').addEventListener('click', goToSetup);
+    $('btnCancelLobby').addEventListener('click', goToSetup);
+    $('btnBackToSetup').addEventListener('click', goToSetup);
+
+    $('btnStartOnline').addEventListener('click', () => { ensureAudio(); hostCreateRoom(); });
+    $('btnHostForceStart').addEventListener('click', () => { if (isHost()) startMatchFromPlayers(); });
+
+    $('btnStartPvp').addEventListener('click', () => {
+      state.onlineRole = null;
+      state.mode = 'pvp';
+      state.chat = [];
+      state.players = [
+        { name: ($('pvpP1Name').value || 'Игрок 1').trim(), balance: state.budget, items: [] },
+        { name: ($('pvpP2Name').value || 'Игрок 2').trim(), balance: state.budget, items: [] }
+      ];
+      startMatchFromPlayers();
+    });
+
+    $('btnStartBot').addEventListener('click', () => {
+      state.onlineRole = null;
+      state.mode = 'bot';
+      state.botStyle = $('botStyle').value;
+      state.chat = [];
+      const botNames = { balanced: 'Бот Шеф-ИИ', greedy: 'Бот Скупец', aggressive: 'Бот Огонь' };
+      state.players = [
+        { name: ($('botP1Name').value || 'Шеф').trim(), balance: state.budget, items: [] },
+        { name: botNames[state.botStyle], balance: state.budget, items: [] }
+      ];
+      startMatchFromPlayers();
+    });
+
+    $('btnJoinRoom').addEventListener('click', () => {
+      ensureAudio();
+      guestJoinRoom($('joinCodeInput').value);
+    });
+
+    $('btnPlayAgain').addEventListener('click', () => {
+      if (isGuest() && guestConn && guestConn.open) {
+        guestConn.send({ type: 'ACTION', action: 'play_again' });
+        showToast('Запросили новую партию у хоста!');
+        return;
+      }
+      startMatchFromPlayers(true);
+    });
+
+    $('btnSound').addEventListener('click', () => {
+      soundEnabled = !soundEnabled;
+      $('btnSound').textContent = soundEnabled ? '🔊' : '🔇';
+      if (soundEnabled) sfx.click();
+    });
+    $('btnRules').addEventListener('click', () => { sfx.click(); $('rulesModal').classList.remove('hidden'); });
+    $('btnCloseRules').addEventListener('click', () => $('rulesModal').classList.add('hidden'));
+    $('rulesModal').addEventListener('click', e => { if (e.target === $('rulesModal')) $('rulesModal').classList.add('hidden'); });
+    $('btnLogToggle').addEventListener('click', () => { sfx.click(); renderHistory(); $('logModal').classList.remove('hidden'); });
+    $('btnCloseLog').addEventListener('click', () => $('logModal').classList.add('hidden'));
+    $('logModal').addEventListener('click', e => { if (e.target === $('logModal')) $('logModal').classList.add('hidden'); });
+
+    $('btnCopyCode').addEventListener('click', () => {
+      copyTextFallback(state.roomCode).then(() => showToast(`Код ${state.roomCode} скопирован!`));
+    });
+    $('btnShareLink').addEventListener('click', () => {
+      const url = `${location.origin}${location.pathname}?room=${state.roomCode}`;
+      if (navigator.share) {
+        navigator.share({ title: 'Аукцион Вкуса', text: `Залетай в игру! Код комнаты: ${state.roomCode}`, url }).catch(() => {});
+      } else {
+        copyTextFallback(url).then(() => showToast('Ссылка скопирована!'));
+      }
+    });
+
+    // ==================== INIT ====================
+    renderThemes();
+    switchTab('online');
+    try {
+      const roomParam = new URLSearchParams(location.search).get('room');
+      if (roomParam) $('joinCodeInput').value = roomParam.toUpperCase().slice(0, 4);
+    } catch (e) {}
+  </script>
+</body>
+</html>
