@@ -13,7 +13,8 @@
   <link rel="apple-touch-icon" href="./icon.svg">
   <script src="https://cdn.tailwindcss.com/3.4.17"></script>
   <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.9.3/dist/confetti.browser.min.js"></script>
-  <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-database-compat.js"></script>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
@@ -620,10 +621,6 @@
     };
 
     // ==================== STATE ====================
-    const ROOM_PREFIX = 'aukcion-vkusa-';
-    let peer = null;
-    let hostConns = []; // Host keeps list of { conn, playerIndex }
-    let guestConn = null;
 
     const state = {
       mode: 'online', // 'online' | 'pvp' | 'bot'
@@ -825,12 +822,59 @@
       });
     });
 
-    // ==================== NETWORKING (PeerJS 1-4 PLAYERS) ====================
+    // ==================== FIREBASE CONFIG (ВСТАВЬ СВОЙ!) ====================
+    // Инструкция в файле FIREBASE_SETUP.md — занимает 5 минут и работает на ВСЕХ устройствах!
+    const FIREBASE_CONFIG = {
+  apiKey: "AIzaSyCj7Wb9dZtOmoKcKGAWzgho0ZjKZ_MxGNY",
+  authDomain: "aukcion-vkusa.firebaseapp.com",
+  databaseURL: "https://aukcion-vkusa-default-rtdb.europe-west1.firebasedatabase.app",
+  projectId: "aukcion-vkusa",
+  storageBucket: "aukcion-vkusa.firebasestorage.app",
+  messagingSenderId: "358962446528",
+  appId: "1:358962446528:web:af85e21ca0f96ffec36d25",
+  measurementId: "G-TDBVYE234L"
+};
+
+    let fbApp = null;
+    let fbDb = null;
+    let roomRef = null;
+    let unsubs = [];
+
+    function isFirebaseConfigured() {
+      return Boolean(
+        FIREBASE_CONFIG &&
+        FIREBASE_CONFIG.databaseURL &&
+        !String(FIREBASE_CONFIG.databaseURL).includes('ВСТАВЬ_') &&
+        String(FIREBASE_CONFIG.databaseURL).startsWith('https://')
+      );
+    }
+
+    function ensureFirebase() {
+      if (!isFirebaseConfigured() || typeof firebase === 'undefined') return false;
+      if (!fbApp) {
+        fbApp = firebase.apps && firebase.apps.length ? firebase.app() : firebase.initializeApp(FIREBASE_CONFIG);
+        fbDb = firebase.database();
+      }
+      return true;
+    }
+
+    function getOrCreateClientId() {
+      try {
+        let id = localStorage.getItem('aukcion_client_id');
+        if (!id) {
+          id = 'u_' + Math.random().toString(36).slice(2, 10) + Date.now().toString(36);
+          localStorage.setItem('aukcion_client_id', id);
+        }
+        return id;
+      } catch (e) {
+        return 'u_' + Math.random().toString(36).slice(2, 10);
+      }
+    }
+
     function destroyPeer() {
-      hostConns.forEach(h => { try { h.conn.close(); } catch (e) {} });
-      hostConns = [];
-      if (guestConn) { try { guestConn.close(); } catch (e) {} guestConn = null; }
-      if (peer) { try { peer.destroy(); } catch (e) {} peer = null; }
+      unsubs.forEach(fn => { try { fn(); } catch (e) {} });
+      unsubs = [];
+      roomRef = null;
       state.onlineRole = null;
       $('onlineBadge').classList.add('hidden');
     }
@@ -859,15 +903,19 @@
     }
 
     function broadcast(msg) {
-      if (isHost()) {
-        hostConns.forEach(h => {
-          if (h.conn && h.conn.open) h.conn.send(msg);
-        });
+      if (!isHost() || !roomRef) return;
+      if (msg.type === 'TOAST') {
+        roomRef.child('toast').set({ text: msg.text, ts: Date.now() }).catch(() => {});
       }
     }
 
     function broadcastState(soundEvent = null) {
-      broadcast({ type: 'STATE_SYNC', payload: getSyncPayload(), sound: soundEvent });
+      if (!isHost() || !roomRef) return;
+      roomRef.child('state').set({
+        payload: getSyncPayload(),
+        sound: soundEvent || '',
+        ts: Date.now()
+      }).catch(() => {});
     }
 
     function renderLobbyPlayers() {
@@ -880,11 +928,41 @@
       $('btnHostForceStart').classList.toggle('hidden', !canForceStart);
     }
 
+    function sendGuestAction(actionObj) {
+      if (!roomRef) return;
+      roomRef.child('actions').push({
+        ...actionObj,
+        actorIdx: state.myIndex,
+        ts: Date.now()
+      }).catch(() => showToast('Ошибка отправки хода'));
+    }
+
+    function listenChatNode() {
+      if (!roomRef) return;
+      const chatRef = roomRef.child('chat');
+      const seenKeys = new Set();
+      const handler = chatRef.limitToLast(60).on('child_added', snap => {
+        const key = snap.key;
+        if (seenKeys.has(key)) return;
+        seenKeys.add(key);
+        const m = snap.val();
+        if (!m || !m.text) return;
+        state.chat.push({ sender: m.sender, text: m.text, senderIdx: m.senderIdx || 0, time: m.time || '' });
+        if (!state.chatOpen && m.senderIdx !== state.myIndex) {
+          state.unreadChat++;
+          $('chatUnreadBadge').textContent = state.unreadChat;
+          $('chatUnreadBadge').classList.remove('hidden');
+          sfx.msg();
+        }
+        renderChat();
+      });
+      unsubs.push(() => chatRef.off('child_added', handler));
+    }
+
     function hostCreateRoom() {
       showOnlineError('');
       const hostName = ($('onlineHostName').value || 'Хост').trim();
 
-      // If 1 player selected -> start solo game immediately!
       if (state.maxOnlinePlayers === 1) {
         state.onlineRole = null;
         state.players = [{ name: hostName, balance: state.budget, items: [] }];
@@ -893,16 +971,17 @@
         return;
       }
 
-      if (typeof Peer === 'undefined') {
-        showOnlineError('Библиотека онлайн-связи (PeerJS) не загрузилась. Проверьте интернет.');
+      if (!ensureFirebase()) {
+        showOnlineError('Онлайн-база Firebase ещё не подключена. Открой файл FIREBASE_SETUP.md (5 минут) и вставь FIREBASE_CONFIG в index.html — тогда игра заработает на всех iPhone, Android и ПК!');
         return;
       }
+
       destroyPeer();
       state.mode = 'online';
       state.onlineRole = 'host';
       state.myIndex = 0;
       state.roomCode = genRoomCode();
-      state.players = [{ name: hostName, balance: state.budget, items: [] }];
+      state.players = [{ name: hostName, id: getOrCreateClientId(), balance: state.budget, items: [] }];
       state.chat = [];
 
       $('setupScreen').classList.add('hidden');
@@ -910,56 +989,54 @@
       $('lobbyRoleLabel').textContent = `Хост • Комната до ${state.maxOnlinePlayers} игроков`;
       $('lobbyRoomCode').textContent = state.roomCode;
       $('lobbyShareRow').classList.remove('hidden');
-      $('lobbyStatusText').textContent = 'Открываем комнату...';
+      $('lobbyStatusText').textContent = 'Создаём комнату в облаке...';
       $('btnHome').classList.remove('hidden');
       renderLobbyPlayers();
 
-      peer = new Peer(ROOM_PREFIX + state.roomCode, { debug: 0 });
-      peer.on('open', () => {
-        $('lobbyStatusText').textContent = 'Комната открыта! Ждём игроков...';
-      });
-      peer.on('connection', (incoming) => {
-        if (state.players.length >= state.maxOnlinePlayers || !$('lobbyScreen').classList.contains('hidden') === false) {
-          incoming.on('open', () => {
-            incoming.send({ type: 'ERROR', text: 'Комната уже заполнена или игра идёт.' });
-            setTimeout(() => incoming.close(), 300);
-          });
-          return;
-        }
-        const newIdx = state.players.length;
-        const entry = { conn: incoming, playerIndex: newIdx };
-        hostConns.push(entry);
+      roomRef = fbDb.ref('rooms/' + state.roomCode);
+      roomRef.set({
+        meta: {
+          hostId: getOrCreateClientId(),
+          maxPlayers: state.maxOnlinePlayers,
+          phase: 'lobby',
+          budget: state.budget,
+          createdAt: Date.now()
+        },
+        players: state.players
+      }).then(() => {
+        $('onlineBadge').classList.remove('hidden');
+        $('lobbyStatusText').textContent = 'Комната готова! Можешь спокойно отправить код — она не закроется.';
 
-        incoming.on('open', () => {
-          $('onlineBadge').classList.remove('hidden');
-        });
-        incoming.on('data', (msg) => {
-          if (!msg || !msg.type) return;
-          if (msg.type === 'JOIN') {
-            state.players.push({ name: (msg.name || `Игрок ${newIdx + 1}`).trim(), balance: state.budget, items: [] });
-            entry.playerIndex = state.players.length - 1;
-            incoming.send({ type: 'WELCOME', myIndex: entry.playerIndex, players: state.players, maxPlayers: state.maxOnlinePlayers });
-            broadcast({ type: 'LOBBY_SYNC', players: state.players, maxPlayers: state.maxOnlinePlayers });
-            renderLobbyPlayers();
-            showToast(`Подключился: ${msg.name}!`);
-            if (state.players.length >= state.maxOnlinePlayers) {
-              setTimeout(() => startMatchFromPlayers(), 450);
-            }
-          } else if (msg.type === 'ACTION') {
-            handleRemoteAction(msg, entry.playerIndex);
-          } else if (msg.type === 'CHAT') {
-            addChatMessage(msg.sender, msg.text, entry.playerIndex, true);
+        const playersRef = roomRef.child('players');
+        const pHandler = playersRef.on('value', snap => {
+          const val = snap.val();
+          if (!val) return;
+          const arr = Array.isArray(val) ? val.filter(Boolean) : Object.values(val);
+          state.players = arr.map(p => ({ ...p, items: Array.isArray(p.items) ? p.items : [] }));
+          renderLobbyPlayers();
+          if (!$('lobbyScreen').classList.contains('hidden') && state.players.length >= state.maxOnlinePlayers) {
+            setTimeout(() => {
+              if (!$('lobbyScreen').classList.contains('hidden')) {
+                roomRef.child('meta/phase').set('playing').catch(() => {});
+                startMatchFromPlayers();
+              }
+            }, 400);
           }
         });
-        incoming.on('close', () => {
-          showToast('Один из игроков отключился');
-          hostConns = hostConns.filter(h => h !== entry);
-          if (hostConns.length === 0) $('onlineBadge').classList.add('hidden');
+        unsubs.push(() => playersRef.off('value', pHandler));
+
+        const actionsRef = roomRef.child('actions');
+        const aHandler = actionsRef.on('child_added', snap => {
+          const msg = snap.val();
+          snap.ref.remove().catch(() => {});
+          if (msg && msg.action) handleRemoteAction(msg, msg.actorIdx);
         });
-      });
-      peer.on('error', (err) => {
-        if (err && err.type === 'unavailable-id') { destroyPeer(); hostCreateRoom(); return; }
-        showToast('Ошибка сети: ' + (err.type || 'нет связи'));
+        unsubs.push(() => actionsRef.off('child_added', aHandler));
+
+        listenChatNode();
+      }).catch(() => {
+        goToSetup();
+        showOnlineError('Не удалось создать комнату в Firebase. Проверьте правила безопасности (Rules) и интернет.');
       });
     }
 
@@ -970,10 +1047,11 @@
         showOnlineError('Введите 4-значный код комнаты (например, ABCD).');
         return;
       }
-      if (typeof Peer === 'undefined') {
-        showOnlineError('Библиотека онлайн-связи (PeerJS) не загрузилась. Проверьте интернет.');
+      if (!ensureFirebase()) {
+        showOnlineError('Онлайн-база Firebase ещё не подключена. Открой FIREBASE_SETUP.md (5 минут) и вставь FIREBASE_CONFIG в index.html.');
         return;
       }
+
       destroyPeer();
       state.mode = 'online';
       state.onlineRole = 'guest';
@@ -984,56 +1062,97 @@
       $('lobbyScreen').classList.remove('hidden');
       $('lobbyRoleLabel').textContent = 'Подключение к комнате';
       $('lobbyRoomCode').textContent = code;
-      $('lobbyHint').textContent = 'Соединяемся с хостом...';
+      $('lobbyHint').textContent = 'Соединяемся через облако...';
       $('lobbyShareRow').classList.add('hidden');
       $('btnHostForceStart').classList.add('hidden');
-      $('lobbyStatusText').textContent = 'Поиск комнаты...';
+      $('lobbyStatusText').textContent = 'Ищем комнату...';
       $('btnHome').classList.remove('hidden');
 
-      peer = new Peer({ debug: 0 });
-      peer.on('open', () => {
-        guestConn = peer.connect(ROOM_PREFIX + code, { reliable: true });
-        guestConn.on('open', () => {
-          $('onlineBadge').classList.remove('hidden');
-          const myName = ($('quickNameInput').value || 'Игрок').trim();
-          guestConn.send({ type: 'JOIN', name: myName });
-          $('lobbyStatusText').textContent = 'Подключено! Ждём старта от хоста...';
+      const ref = fbDb.ref('rooms/' + code);
+      ref.once('value').then(snap => {
+        if (!snap.exists()) {
+          goToSetup();
+          showOnlineError(`Комната «${code}» не найдена. Проверьте код.`);
+          return;
+        }
+        const data = snap.val();
+        const meta = data.meta || {};
+        const myId = getOrCreateClientId();
+        const existing = Array.isArray(data.players) ? data.players.filter(Boolean) : (data.players ? Object.values(data.players) : []);
+        let myIdx = existing.findIndex(p => p && p.id === myId);
+
+        if (myIdx === -1) {
+          if (meta.phase === 'playing') {
+            goToSetup();
+            showOnlineError('В этой комнате игра уже началась.');
+            return;
+          }
+          if (existing.length >= (meta.maxPlayers || 2)) {
+            goToSetup();
+            showOnlineError('Комната уже заполнена.');
+            return;
+          }
+          myIdx = existing.length;
+          const myName = ($('quickNameInput').value || `Игрок ${myIdx + 1}`).trim();
+          ref.child('players/' + myIdx).set({
+            name: myName,
+            id: myId,
+            balance: meta.budget || 1000,
+            items: []
+          }).catch(() => {});
+        }
+
+        roomRef = ref;
+        state.myIndex = myIdx;
+        state.maxOnlinePlayers = meta.maxPlayers || 2;
+        $('onlineBadge').classList.remove('hidden');
+        $('lobbyStatusText').textContent = 'Подключено! Ждём старта от хоста...';
+
+        const pRef = roomRef.child('players');
+        const pH = pRef.on('value', s2 => {
+          const val = s2.val();
+          if (!val) return;
+          const arr = Array.isArray(val) ? val.filter(Boolean) : Object.values(val);
+          state.players = arr.map(p => ({ ...p, items: Array.isArray(p.items) ? p.items : [] }));
+          if (!$('lobbyScreen').classList.contains('hidden')) renderLobbyPlayers();
         });
-        guestConn.on('data', (msg) => {
-          if (!msg || !msg.type) return;
-          if (msg.type === 'ERROR') {
-            goToSetup(); showOnlineError(msg.text);
-          } else if (msg.type === 'WELCOME') {
-            state.myIndex = msg.myIndex;
-            state.players = msg.players;
-            state.maxOnlinePlayers = msg.maxPlayers;
-            renderLobbyPlayers();
-          } else if (msg.type === 'LOBBY_SYNC') {
-            state.players = msg.players;
-            state.maxOnlinePlayers = msg.maxPlayers;
-            renderLobbyPlayers();
-          } else if (msg.type === 'STATE_SYNC') {
-            applyRemoteState(msg.payload, msg.sound);
-          } else if (msg.type === 'CHAT') {
-            addChatMessage(msg.sender, msg.text, msg.senderIdx, false);
-          } else if (msg.type === 'TOAST') {
-            showToast(msg.text);
+        unsubs.push(() => pRef.off('value', pH));
+
+        const sRef = roomRef.child('state');
+        const sH = sRef.on('value', s2 => {
+          const v = s2.val();
+          if (!v || !v.payload) return;
+          applyRemoteState(v.payload, v.sound);
+        });
+        unsubs.push(() => sRef.off('value', sH));
+
+        const tRef = roomRef.child('toast');
+        let lastToastTs = Date.now();
+        const tH = tRef.on('value', s2 => {
+          const v = s2.val();
+          if (v && v.text && v.ts > lastToastTs) {
+            lastToastTs = v.ts;
+            showToast(v.text);
           }
         });
-        guestConn.on('close', () => {
-          $('onlineBadge').classList.add('hidden');
-          showToast('Соединение с хостом прервано');
-        });
-      });
-      peer.on('error', (err) => {
+        unsubs.push(() => tRef.off('value', tH));
+
+        listenChatNode();
+      }).catch(() => {
         goToSetup();
-        showOnlineError(err && err.type === 'peer-unavailable'
-          ? `Комната «${code}» не найдена. Проверьте код.`
-          : 'Не удалось подключиться. Попробуйте сменить сеть.');
+        showOnlineError('Ошибка подключения к Firebase. Проверьте интернет и настройки Rules.');
       });
     }
 
     function applyRemoteState(payload, soundEvent) {
+      if (payload.players) {
+        payload.players = payload.players.map(p => ({ ...p, items: Array.isArray(p.items) ? p.items : [] }));
+      }
+      if (payload.history) payload.history = Array.isArray(payload.history) ? payload.history : Object.values(payload.history);
+      if (payload.deck) payload.deck = Array.isArray(payload.deck) ? payload.deck : Object.values(payload.deck);
+      if (payload.passed) payload.passed = Array.isArray(payload.passed) ? payload.passed : Object.values(payload.passed);
+      if (payload.blindBids) payload.blindBids = Array.isArray(payload.blindBids) ? payload.blindBids : Object.values(payload.blindBids);
+
       Object.assign(state, payload);
       if (soundEvent && sfx[soundEvent]) sfx[soundEvent]();
       $('setupScreen').classList.add('hidden');
@@ -1077,10 +1196,15 @@
       const clean = String(text || '').trim();
       if (!clean) return;
       const myName = state.players[state.myIndex]?.name || 'Шеф';
-      if (isGuest() && guestConn && guestConn.open) {
-        guestConn.send({ type: 'CHAT', sender: myName, text: clean });
+      if (isOnline() && roomRef) {
+        roomRef.child('chat').push({
+          sender: myName,
+          text: clean,
+          senderIdx: state.myIndex,
+          time: new Date().toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' })
+        }).catch(() => {});
       } else {
-        addChatMessage(myName, clean, state.myIndex, isHost());
+        addChatMessage(myName, clean, state.myIndex, false);
       }
       $('chatInput').value = '';
     }
@@ -1403,22 +1527,22 @@
     document.querySelectorAll('.raise-btn').forEach(btn => {
       btn.addEventListener('click', () => {
         const amt = parseInt(btn.dataset.target, 10);
-        if (isGuest()) guestConn.send({ type: 'ACTION', action: 'open_bid', value: amt });
+        if (isGuest()) sendGuestAction({ action: 'open_bid', value: amt });
         else if (!isBotTurn()) placeOpenBid(amt, state.turn);
       });
     });
     $('btnAllIn').addEventListener('click', () => {
       const amt = state.players[state.turn].balance;
-      if (isGuest()) guestConn.send({ type: 'ACTION', action: 'open_bid', value: amt });
+      if (isGuest()) sendGuestAction({ action: 'open_bid', value: amt });
       else if (!isBotTurn()) placeOpenBid(amt, state.turn);
     });
     $('btnCustomBid').addEventListener('click', () => {
       const amt = parseInt($('customBidInput').value, 10);
-      if (isGuest()) guestConn.send({ type: 'ACTION', action: 'open_bid', value: amt });
+      if (isGuest()) sendGuestAction({ action: 'open_bid', value: amt });
       else if (!isBotTurn()) placeOpenBid(amt, state.turn);
     });
     $('btnPass').addEventListener('click', () => {
-      if (isGuest()) guestConn.send({ type: 'ACTION', action: 'open_pass' });
+      if (isGuest()) sendGuestAction({ action: 'open_pass' });
       else if (!isBotTurn()) passOpenTurn(state.turn);
     });
 
@@ -1532,7 +1656,7 @@
       sfx.bid();
       const val = parseInt($('blindNumber').value, 10) || 0;
       if (isGuest()) {
-        guestConn.send({ type: 'ACTION', action: 'blind_bid', value: val });
+        sendGuestAction({ action: 'blind_bid', value: val });
         state.blindBids[state.myIndex] = val;
         renderGameScreen();
       } else {
@@ -1710,10 +1834,6 @@
       return `photorealistic studio food photography of ${baseDesc}, packed with clearly visible: ${list}. Natural warm restaurant lighting, crisp texture, every ingredient distinctly recognizable, appetizing high resolution, no text, no watermark`;
     }
 
-    function pollinationsUrl(prompt, seed) {
-      return `https://image.pollinations.ai/prompt/${encodeURIComponent(prompt)}?width=768&height=768&nologo=true&seed=${seed}`;
-    }
-
     function renderDishArt(themeId, items) {
       if (!items.length) {
         return `
@@ -1855,29 +1975,6 @@
       `;
     }
 
-    function loadAiPhoto(idx, seed) {
-      const p = state.players[idx];
-      if (!p) return;
-      const prompt = buildDishPrompt(state.activeTheme.id, p.items);
-      const url = pollinationsUrl(prompt, seed);
-      const img = $(`dishAiImg-${idx}`);
-      const loader = $(`dishAiLoader-${idx}`);
-      const errBox = $(`dishAiErr-${idx}`);
-      if (!img) return;
-      loader.classList.remove('hidden');
-      errBox.classList.add('hidden');
-      img.classList.add('opacity-0');
-      img.onload = () => {
-        loader.classList.add('hidden');
-        img.classList.remove('opacity-0');
-      };
-      img.onerror = () => {
-        loader.classList.add('hidden');
-        errBox.classList.remove('hidden');
-      };
-      img.src = url;
-    }
-
     function renderResultsScreen() {
       sfx.win();
       $('gameScreen').classList.add('hidden');
@@ -1886,7 +1983,7 @@
       $('resultThemeEmoji').textContent = state.activeTheme.emoji;
       $('winnerBanner').textContent = `Тема: ${state.activeTheme.name}`;
       $('winnerName').textContent = state.players.length === 1 ? 'Вот твоё блюдо!' : 'Вот что у вас получилось!';
-      $('winnerSummary').textContent = 'ИИ-фото собирается автоматически по вашим ингредиентам';
+      $('winnerSummary').textContent = 'Собранные блюда — мгновенно и без лимитов';
 
       const grid = $('finalPlayersGrid');
       grid.className = `p-4 sm:p-6 grid grid-cols-1 ${state.players.length >= 2 ? 'md:grid-cols-2' : ''} gap-4`;
@@ -1905,55 +2002,23 @@
               </div>
               <span class="text-xs font-bold px-2.5 py-1 rounded-full ${c.pill} shrink-0">${p.items.length} ингр.</span>
             </div>
-
-            <!-- AI Photorealistic Dish Container -->
-            <div class="relative w-full aspect-square max-w-[340px] mx-auto rounded-2xl overflow-hidden bg-gradient-to-br from-amber-50 to-orange-100 border border-orange-200 shadow-inner">
-              <img id="dishAiImg-${idx}" alt="Блюдо ${escapeHtml(p.name)}" class="w-full h-full object-cover transition-opacity duration-500 opacity-0" />
-              <div id="dishAiLoader-${idx}" class="absolute inset-0 flex flex-col items-center justify-center gap-2 p-4 text-center">
-                <div class="w-9 h-9 rounded-full border-4 border-orange-200 border-t-orange-500 animate-spin"></div>
-                <div class="text-xs font-extrabold text-orange-700">Рисуем фото блюда...</div>
-                <div class="text-[10px] text-slate-500">Обычно занимает 5–12 секунд</div>
-              </div>
-              <div id="dishAiErr-${idx}" class="hidden absolute inset-0 flex flex-col items-center justify-center gap-2 p-4 text-center bg-amber-50/95">
-                <div class="text-3xl">📸</div>
-                <div class="text-xs font-bold text-slate-700">Сервис ИИ-фото сейчас занят</div>
-                <button data-retry="${idx}" class="btn-retry-ai btn-tap px-3 py-1.5 rounded-lg bg-orange-500 text-white text-xs font-bold">Попробовать ещё раз</button>
-              </div>
-            </div>
-
-            <div class="flex gap-2 justify-center">
-              <button data-regen="${idx}" class="btn-regen-ai btn-tap px-3 py-1.5 rounded-xl bg-orange-50 hover:bg-orange-100 text-orange-700 text-xs font-bold border border-orange-200">
-                🔄 Новое фото
-              </button>
-              <button data-copy-prompt="${idx}" class="btn-copy-prompt btn-tap px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold border border-slate-200">
-                📋 Скопировать промпт
+            ${renderDishArt(state.activeTheme.id, p.items)}
+            <div class="flex justify-center">
+              <button data-copy-prompt="${idx}" class="btn-copy-prompt btn-tap px-3.5 py-1.5 rounded-xl bg-orange-50 hover:bg-orange-100 text-orange-700 text-xs font-bold border border-orange-200">
+                📋 Скопировать промпт для ИИ-фото
               </button>
             </div>
-
             <div class="flex flex-wrap gap-1.5 justify-center pt-1">${ingHtml}</div>
           </div>
         `;
       }).join('');
-
-      // Kick off AI photo generation for each player
-      state.players.forEach((_, idx) => {
-        const seed = Math.floor(Math.random() * 999999);
-        loadAiPhoto(idx, seed);
-      });
-
-      grid.querySelectorAll('.btn-regen-ai, .btn-retry-ai').forEach(btn => {
-        btn.addEventListener('click', () => {
-          const idx = parseInt(btn.dataset.regen || btn.dataset.retry, 10);
-          loadAiPhoto(idx, Math.floor(Math.random() * 999999));
-        });
-      });
 
       grid.querySelectorAll('.btn-copy-prompt').forEach(btn => {
         btn.addEventListener('click', () => {
           const idx = parseInt(btn.dataset.copyPrompt, 10);
           const p = state.players[idx];
           const prompt = buildDishPrompt(state.activeTheme.id, p.items);
-          copyTextFallback(prompt).then(() => showToast('Промпт скопирован!'));
+          copyTextFallback(prompt).then(() => showToast('Промпт скопирован! Вставь его в любой ИИ для фото.'));
         });
       });
 
@@ -1977,7 +2042,7 @@
     $('btnBackToSetup').addEventListener('click', goToSetup);
 
     $('btnStartOnline').addEventListener('click', () => { ensureAudio(); hostCreateRoom(); });
-    $('btnHostForceStart').addEventListener('click', () => { if (isHost()) startMatchFromPlayers(); });
+    $('btnHostForceStart').addEventListener('click', () => { if (isHost()) { if (roomRef) roomRef.child('meta/phase').set('playing').catch(() => {}); startMatchFromPlayers(); } });
 
     $('btnStartPvp').addEventListener('click', () => {
       state.onlineRole = null;
@@ -2009,8 +2074,8 @@
     });
 
     $('btnPlayAgain').addEventListener('click', () => {
-      if (isGuest() && guestConn && guestConn.open) {
-        guestConn.send({ type: 'ACTION', action: 'play_again' });
+      if (isGuest() && roomRef) {
+        sendGuestAction({ action: 'play_again' });
         showToast('Запросили новую партию у хоста!');
         return;
       }
